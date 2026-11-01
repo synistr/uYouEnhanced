@@ -41,6 +41,13 @@
 }
 %end
 
+// YouTube 21.43 renamed the class above to ...Impl (the old name is now its protocol)
+%hook YTAdsInnerTubeContextDecoratorImpl
+- (void)decorateContext:(id)context {
+    %orig(nil);
+}
+%end
+
 %hook YTAccountScopedAdsInnerTubeContextDecorator
 - (void)decorateContext:(id)context {
     %orig(nil);
