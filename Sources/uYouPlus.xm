@@ -747,11 +747,19 @@ YTMainAppControlsOverlayView *controlsOverlayView;
 // - (void)setFullscreenButtonDisabled:(BOOL) // Might implement this if useful - @arichornlover
 - (void)layoutSubviews {
     %orig;
-    if (self.exitFullscreenButton && !self.exitFullscreenButton.hidden) {
+    if ([self respondsToSelector:@selector(exitFullscreenButton)] && self.exitFullscreenButton && !self.exitFullscreenButton.hidden) {
         self.exitFullscreenButton.hidden = YES;
     }
-    if (self.enterFullscreenButton && !self.enterFullscreenButton.hidden) {
+    if ([self respondsToSelector:@selector(enterFullscreenButton)] && self.enterFullscreenButton && !self.enterFullscreenButton.hidden) {
         self.enterFullscreenButton.hidden = YES;
+    }
+    if ([self respondsToSelector:@selector(enterExitFullscreenButton)]) {
+        @try {
+            UIView *enterExit = [self valueForKey:@"enterExitFullscreenButton"];
+            if (enterExit && !enterExit.hidden) {
+                enterExit.hidden = YES;
+            }
+        } @catch (NSException *e) {}
     }
 }
 %end
