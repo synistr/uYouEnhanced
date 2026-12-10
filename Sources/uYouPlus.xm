@@ -466,12 +466,31 @@ static YTMainAppControlsOverlayView *UYTCurrentControlsOverlay(void) {
 
 %group gMisc1
 
+// Legacy docked miniplayer controller (YouTube <= 20.x)
 %hook YTWatchMiniBarViewController
 
 - (void)updateMiniBarPlayerStateFromRenderer {
     if (!IS_ENABLED(kYTMiniPlayer)) {
         %orig;
     }
+}
+
+%end
+
+// Modern floating miniplayer controller (YouTube 20.x-21.x+) (#997, #955)
+%hook YTWatchFloatingMiniplayerViewController
+
+- (void)updateMiniBarPlayerStateFromRenderer {
+    if (!IS_ENABLED(kYTMiniPlayer)) {
+        %orig;
+    }
+}
+
+- (BOOL)isMiniplayerRendererPlaybackModePauseOnly {
+    if (IS_ENABLED(kYTMiniPlayer)) {
+        return NO;
+    }
+    return %orig;
 }
 
 %end
