@@ -98,6 +98,7 @@ static UYTStreamFormat *UYTStreamFormatFromDict(NSDictionary *f, NSString *url, 
 // Lightweight media-host probe: cancels immediately once HTTP response headers
 // arrive, so we catch googlevideo.com HTTP 403 without downloading body bytes.
 @interface UYTProbeSessionDelegate : NSObject <NSURLSessionDataDelegate>
+- (void)registerCallback:(void (^)(NSInteger statusCode, NSError *error))cb forTaskID:(NSUInteger)taskID;
 @end
 
 @implementation UYTProbeSessionDelegate {
@@ -411,6 +412,7 @@ static NSArray<NSNumber *> *UYTClientOrder(void) {
            forClient:(int)idx
              videoID:(NSString *)videoID
           completion:(void (^)(NSArray<UYTStreamFormat *> *formats, NSError *error))completion {
+    if (!completion) return;
     NSString *clientName = [self clientNameForIndex:idx];
     // Probe an adaptive stream first: itag 18 (muxed) can occasionally bypass
     // GVS PO token enforcement even when adaptive itags (140/137) return 403.
@@ -422,7 +424,7 @@ static NSArray<NSNumber *> *UYTClientOrder(void) {
         return;
     }
     UYTProbeMediaURL(probe.url, ^(NSInteger statusCode, NSError *probeErr) {
-        if (statusCode >= 400 && statusCode < 500) {
+        if (statusCode >= 400 && statusCode < 500 && statusCode != 416) {
             UYTPenalizeClient(idx, 2);
             UYTDebugErr(@"probe %@ (client %d) REJECTED HTTP %ld on itag=%ld for %@",
                         clientName, idx, (long)statusCode, (long)probe.itag, videoID);
@@ -513,20 +515,27 @@ static NSArray<NSNumber *> *UYTClientOrder(void) {
             NSMutableArray *out = [NSMutableArray array];
             NSMutableArray<NSDictionary *> *ciphered = [NSMutableArray array];
             NSMutableArray<NSNumber *> *cipheredIsMuxed = [NSMutableArray array];
-            NSDictionary *json = [NSJSONSerialization JSONObjectWithData:data options:0 error:nil];
-            if (json) {
-                NSArray *streams = json[@"streamingData"][@"adaptiveFormats"];
-                NSArray *muxed = json[@"streamingData"][@"formats"];
+            id rawJson = [NSJSONSerialization JSONObjectWithData:data options:0 error:nil];
+            NSDictionary *json = [rawJson isKindOfClass:[NSDictionary class]] ? rawJson : nil;
+            NSDictionary *streamingData = [json[@"streamingData"] isKindOfClass:[NSDictionary class]]
+                ? json[@"streamingData"] : nil;
+            if (streamingData) {
+                NSArray *streams = [streamingData[@"adaptiveFormats"] isKindOfClass:[NSArray class]]
+                    ? streamingData[@"adaptiveFormats"] : nil;
+                NSArray *muxed = [streamingData[@"formats"] isKindOfClass:[NSArray class]]
+                    ? streamingData[@"formats"] : nil;
                 NSArray *lists[2] = {streams ?: @[], muxed ?: @[]};
                 for (int li = 0; li < 2; li++) {
-                    for (NSDictionary *f in lists[li]) {
-                        NSString *u = f[@"url"];
-                        if (u) {
-                            [out addObject:UYTStreamFormatFromDict(f, u, li == 1)];
+                    for (id item in lists[li]) {
+                        if (![item isKindOfClass:[NSDictionary class]]) continue;
+                        NSDictionary *f = (NSDictionary *)item;
+                        id rawURL = f[@"url"];
+                        if ([rawURL isKindOfClass:[NSString class]] && [(NSString *)rawURL length]) {
+                            [out addObject:UYTStreamFormatFromDict(f, (NSString *)rawURL, li == 1)];
                             continue;
                         }
-                        NSString *cipher = f[@"signatureCipher"] ?: f[@"cipher"];
-                        if (cipher) {
+                        id rawCipher = f[@"signatureCipher"] ?: f[@"cipher"];
+                        if ([rawCipher isKindOfClass:[NSString class]] && [(NSString *)rawCipher length]) {
                             [ciphered addObject:f];
                             [cipheredIsMuxed addObject:@(li == 1)];
                         }
@@ -683,6 +692,7 @@ static NSString *UYTRequestedResolution(NSString *qualityLabel) {
                                                           options:NSRegularExpressionCaseInsensitive
                                                             error:nil];
     });
+    if (!regex) return nil;
     NSTextCheckingResult *match = [regex firstMatchInString:qualityLabel
                                                     options:0
                                                       range:NSMakeRange(0, qualityLabel.length)];
@@ -1160,7 +1170,8 @@ didFinishDownloadingToURL:(NSURL *)location {
             long long expected = task.countOfBytesExpectedToReceive;
             BOOL userCancelled = error && [error.domain isEqualToString:NSURLErrorDomain] &&
                                  error.code == NSURLErrorCancelled;
-            if (!userCancelled && (error || status >= 400)) {
+            BOOL emptyDownload = [task isKindOfClass:[NSURLSessionDownloadTask class]] && got == 0;
+            if (!userCancelled && (error || status >= 400 || emptyDownload)) {
                 UYTDebugErr(@"[UYTPipeline] task FAILED itag=%@ status=%ld err=%ld %@ (got %lld/%lld)",
                             UYTURLItag(url), (long)status,
                             (long)(error ? error.code : 0),
@@ -1179,13 +1190,13 @@ didFinishDownloadingToURL:(NSURL *)location {
                         }
                     }
                     if (shouldRefresh) {
-                        if (status >= 400) {
+                        if (status >= 400 || emptyDownload) {
                             NSDictionary *snap = UYTResolvedEntrySnapshot(vid);
                             NSNumber *clientIdx = snap[@"clientIndex"];
                             if ([clientIdx isKindOfClass:[NSNumber class]]) {
                                 UYTPenalizeClient(clientIdx.intValue, 2);
-                                UYTDebugWarn(@"[UYTPipeline] penalized client %d after media-host HTTP %ld",
-                                             clientIdx.intValue, (long)status);
+                                UYTDebugWarn(@"[UYTPipeline] penalized client %d after media-host HTTP %ld (got %lld bytes)",
+                                             clientIdx.intValue, (long)status, got);
                             }
                         }
                         UYTClearResolvedURLsForVideo(vid);
@@ -1193,7 +1204,7 @@ didFinishDownloadingToURL:(NSURL *)location {
                         UYTRefreshResolvedURLsForVideo(vid);
                     }
                 }
-            } else {
+            } else if (!userCancelled) {
                 UYTDebugInfo(@"[UYTPipeline] task done itag=%@ status=%ld (got %lld/%lld)",
                              UYTURLItag(url), (long)status, got, expected);
             }

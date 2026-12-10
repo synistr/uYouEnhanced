@@ -340,21 +340,16 @@ static BOOL UYTAudioStillWebm(id item) {
     }
 }
 
-static NSString *UYTAudioPathForItem(id item) {
+static BOOL UYTAudioLegHasBytes(id item) {
     @try {
         uYouItem *uyouItem = [item valueForKey:@"uYouItem"];
-        if (!uyouItem) return nil;
-        NSString *audioPath = [uyouItem valueForKey:@"tmpAudioPath"];
-        if (!audioPath.length) audioPath = [uyouItem valueForKey:@"cachedAudioPath"];
-        return audioPath;
-    } @catch (NSException *e) {
-        return nil;
-    }
-}
-
-static BOOL UYTAudioLegHasBytes(id item) {
-    NSString *audioPath = UYTAudioPathForItem(item);
-    return audioPath.length && UYTSizeOfFile(audioPath) > 0;
+        if (!uyouItem) return NO;
+        for (NSString *key in @[@"tmpAudioPath", @"cachedAudioPath"]) {
+            NSString *path = [uyouItem valueForKey:key];
+            if (path.length && UYTSizeOfFile(path) > 0) return YES;
+        }
+    } @catch (NSException *e) {}
+    return NO;
 }
 
 // A completion candidate must be a real, non-empty, natively playable file.
