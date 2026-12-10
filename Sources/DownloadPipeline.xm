@@ -97,6 +97,7 @@ static UYTStreamFormat *UYTStreamFormatFromDict(NSDictionary *f, NSString *url, 
 
 // Lightweight media-host probe: cancels immediately once HTTP response headers
 // arrive, so we catch googlevideo.com HTTP 403 without downloading body bytes.
+// Asks for the whole file: a blocked URL still answers a small Range with 206.
 @interface UYTProbeSessionDelegate : NSObject <NSURLSessionDataDelegate>
 - (void)registerCallback:(void (^)(NSInteger statusCode, NSError *error))cb forTaskID:(NSUInteger)taskID;
 @end
@@ -169,7 +170,6 @@ static void UYTProbeMediaURL(NSString *urlString, void (^completion)(NSInteger s
                                                        cachePolicy:NSURLRequestReloadIgnoringLocalCacheData
                                                    timeoutInterval:8.0];
     req.HTTPMethod = @"GET";
-    [req setValue:@"bytes=0-1" forHTTPHeaderField:@"Range"];
     NSURLSessionDataTask *task = [probeSession dataTaskWithRequest:req];
     if (!task) {
         if (completion) completion(0, nil);
@@ -424,7 +424,7 @@ static NSArray<NSNumber *> *UYTClientOrder(void) {
         return;
     }
     UYTProbeMediaURL(probe.url, ^(NSInteger statusCode, NSError *probeErr) {
-        if (statusCode >= 400 && statusCode < 500 && statusCode != 416) {
+        if (statusCode >= 400 && statusCode < 500) {
             UYTPenalizeClient(idx, 2);
             UYTDebugErr(@"probe %@ (client %d) REJECTED HTTP %ld on itag=%ld for %@",
                         clientName, idx, (long)statusCode, (long)probe.itag, videoID);
