@@ -2525,15 +2525,38 @@ static BOOL YouSliderIsEnabled(void) {
 - (BOOL)shouldEnablePlayerBarOnlyOnPause { return NO; }
 %end
 
-// Hide Shorts Cells - YTUnShorts-style filter, extended for standalone Shorts cards
+// Hide Shorts Cells - filters Shorts shelves and standalone Shorts cards.
+// uYou's Hide Shorts Cells toggle writes removeShortsCell; accept hideShortsCells too.
+static BOOL shouldHideShortsCells(void) {
+    NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
+    return [defaults boolForKey:@"removeShortsCell"] || [defaults boolForKey:@"hideShortsCells"];
+}
+
+static BOOL shouldHideWatchMoreShorts(void) {
+    return IS_ENABLED(kHideWatchMoreShorts);
+}
+
+static NSUInteger UYTShortsFilterMode(void) {
+    return (shouldHideShortsCells() ? 1 : 0) | (shouldHideWatchMoreShorts() ? 2 : 0);
+}
+
 static BOOL containsShortsMarker(NSString *string) {
     if (!string.length) return NO;
     static NSArray<NSString *> *markers;
     static dispatch_once_t onceToken;
     dispatch_once(&onceToken, ^{
         markers = @[
-            @"shorts_shelf", @"shorts_video_cell", @"shorts_lockup", @"shortsLockup",
-            @"shorts_card", @"shorts.eml", @"reel_item_renderer", @"reelItemRenderer",
+            @"shorts_shelf", @"shorts-shelf",
+            @"shorts_video_cell", @"shorts-video-cell",
+            @"shorts_lockup", @"shorts-lockup", @"shortsLockup",
+            @"shorts_card", @"shorts-card",
+            @"shorts_grid", @"shorts-grid",
+            @"shorts_pivot_item",
+            @"shorts_singleton", @"shortsSingleton",
+            @"short-item-index",
+            @"eml.shorts", @"shorts.eml",
+            @"reel_shelf", @"reelShelf",
+            @"reel_item", @"reelItemRenderer", @"reelGridRenderer",
             @"reelWatchEndpoint", @"YTIReelWatchEndpoint"
         ];
     });
@@ -2543,8 +2566,29 @@ static BOOL containsShortsMarker(NSString *string) {
     return NO;
 }
 
-static BOOL shouldHideWatchMoreShorts(void) {
-    return IS_ENABLED(kHideWatchMoreShorts);
+// Single Shorts rendered inside generic video card templates carry a youtube_shorts_ badge icon.
+// Restrict to video card templates so Watch page action bars and settings are untouched.
+static BOOL containsShortsVideoCardMarker(NSString *string) {
+    if (!string.length) return NO;
+    if ([string rangeOfString:@"youtube_shorts_" options:NSCaseInsensitiveSearch].location == NSNotFound) {
+        return NO;
+    }
+    static NSArray<NSString *> *cardTemplates;
+    static dispatch_once_t onceToken;
+    dispatch_once(&onceToken, ^{
+        cardTemplates = @[
+            @"video_lockup_with_attachment.eml",
+            @"video_with_context.eml",
+            @"compact_video.eml",
+            @"video_card.eml"
+        ];
+    });
+    for (NSString *templateName in cardTemplates) {
+        if ([string rangeOfString:templateName options:NSCaseInsensitiveSearch].location != NSNotFound) {
+            return YES;
+        }
+    }
+    return NO;
 }
 
 static BOOL containsWatchMoreShortsMarker(NSString *string) {
@@ -2563,6 +2607,13 @@ static BOOL containsWatchMoreShortsMarker(NSString *string) {
     return NO;
 }
 
+static BOOL matchesShortsString(NSString *string, BOOL hideShorts, BOOL hideWatchMore) {
+    if (!string.length) return NO;
+    if (hideShorts && (containsShortsMarker(string) || containsShortsVideoCardMarker(string))) return YES;
+    if (hideWatchMore && containsWatchMoreShortsMarker(string)) return YES;
+    return NO;
+}
+
 static NSString *printableStringFromData(NSData *data) {
     if (!data.length) return nil;
     const unsigned char *bytes = (const unsigned char *)data.bytes;
@@ -2576,46 +2627,106 @@ static NSString *printableStringFromData(NSData *data) {
     return [[NSString alloc] initWithCharactersNoCopy:buffer length:length freeWhenDone:YES];
 }
 
-// #1017: standalone Shorts cards can be ordinary feed entries rather than a
-// shorts_shelf. Detect the renderer class, class name, and reel endpoint keys
-// before falling back to the printable protobuf data.
-static BOOL rendererHasShortsEndpoint(id renderer) {
-    if (!renderer) return NO;
-    @try {
-        for (NSString *key in @[@"reelWatchEndpoint", @"reelItemRenderer", @"shortsLockupViewModel"]) {
-            if ([renderer valueForKey:key]) return YES;
-        }
-    } @catch (__unused NSException *exception) {
-        return NO;
-    }
-    return NO;
+// Always check GPBMessage has* accessors first so empty submessages are never autocreated.
+static BOOL UYTSafeBoolGetter(id object, SEL selector) {
+    if (!object || ![object respondsToSelector:selector]) return NO;
+    return ((BOOL (*)(id, SEL))objc_msgSend)(object, selector);
 }
 
-static BOOL isShortsRenderer(id renderer) {
+static id UYTSafeObjectGetterIfPresent(id object, SEL hasSelector, SEL valueSelector) {
+    if (!object) return nil;
+    if (hasSelector && !UYTSafeBoolGetter(object, hasSelector)) return nil;
+    if (![object respondsToSelector:valueSelector]) return nil;
+    return ((id (*)(id, SEL))objc_msgSend)(object, valueSelector);
+}
+
+static BOOL commandHasReelWatchEndpoint(id command) {
+    if (!command) return NO;
+    if ([command isKindOfClass:%c(YTIReelWatchEndpoint)]) return YES;
+    return UYTSafeBoolGetter(command, @selector(hasReelWatchEndpoint));
+}
+
+static id UYTUnwrappedFeedRenderer(id renderer) {
+    if (!renderer) return nil;
+    id inner = UYTSafeObjectGetterIfPresent(renderer, @selector(hasElementRenderer), @selector(elementRenderer));
+    if (inner) return inner;
+    inner = UYTSafeObjectGetterIfPresent(renderer, @selector(hasVideoWithContextRenderer), @selector(videoWithContextRenderer));
+    if (inner) return inner;
+    inner = UYTSafeObjectGetterIfPresent(renderer, @selector(hasInlinePlaybackRenderer), @selector(inlinePlaybackRenderer));
+    if (inner) return inner;
+    inner = UYTSafeObjectGetterIfPresent(renderer, @selector(hasVideoRenderer), @selector(videoRenderer));
+    if (inner) return inner;
+    inner = UYTSafeObjectGetterIfPresent(renderer, @selector(hasCompactVideoRenderer), @selector(compactVideoRenderer));
+    if (inner) return inner;
+    inner = UYTSafeObjectGetterIfPresent(renderer, @selector(hasVideoCardRenderer), @selector(videoCardRenderer));
+    if (inner) return inner;
+    inner = UYTSafeObjectGetterIfPresent(renderer, @selector(hasGridVideoRenderer), @selector(gridVideoRenderer));
+    if (inner) return inner;
+    return nil;
+}
+
+static BOOL rendererHasShortsMetadata(id renderer) {
     if (!renderer) return NO;
     if ([renderer isKindOfClass:%c(YTIReelWatchEndpoint)]) return YES;
 
     Class reelItemRendererClass = objc_getClass("YTIReelItemRenderer");
     if (reelItemRendererClass && [renderer isKindOfClass:reelItemRendererClass]) return YES;
-    if (containsShortsMarker(NSStringFromClass([renderer class]))) return YES;
-    if (rendererHasShortsEndpoint(renderer)) return YES;
+    Class reelGridRendererClass = objc_getClass("YTIReelGridRenderer");
+    if (reelGridRendererClass && [renderer isKindOfClass:reelGridRendererClass]) return YES;
 
-    NSString *description = [renderer description];
-    if (containsShortsMarker(description) || containsWatchMoreShortsMarker(description)) return YES;
-    if ([renderer isKindOfClass:%c(YTIElementRenderer)]) {
-        NSString *printable = printableStringFromData(((YTIElementRenderer *)renderer).elementData);
-        if (containsShortsMarker(printable) || containsWatchMoreShortsMarker(printable)) return YES;
+    if (UYTSafeBoolGetter(renderer, @selector(hasReelItemRenderer)) ||
+        UYTSafeBoolGetter(renderer, @selector(hasReelGridRenderer))) {
+        return YES;
+    }
+    if (UYTSafeBoolGetter(renderer, @selector(hasShouldDisplayAsBigShortsSingleton)) &&
+        UYTSafeBoolGetter(renderer, @selector(shouldDisplayAsBigShortsSingleton))) {
+        return YES;
+    }
+    if ([renderer respondsToSelector:@selector(descriptorDirectPlaybackItemType)]) {
+        int playbackType = ((int (*)(id, SEL))objc_msgSend)(renderer, @selector(descriptorDirectPlaybackItemType));
+        // DirectPlaybackItemTypeShortsShelf = 2, DirectPlaybackItemTypeShortsSingleton = 3
+        if (playbackType == 2 || playbackType == 3) return YES;
+    }
+    id navEndpoint = UYTSafeObjectGetterIfPresent(renderer, @selector(hasNavigationEndpoint), @selector(navigationEndpoint));
+    if (commandHasReelWatchEndpoint(navEndpoint)) return YES;
+    id descNavEndpoint = UYTSafeObjectGetterIfPresent(renderer, @selector(hasDescriptorNavigationEndpoint), @selector(descriptorNavigationEndpoint));
+    if (commandHasReelWatchEndpoint(descNavEndpoint)) return YES;
+    id inlineEndpoint = UYTSafeObjectGetterIfPresent(renderer, @selector(hasInlinePlaybackEndpoint), @selector(inlinePlaybackEndpoint));
+    if (commandHasReelWatchEndpoint(inlineEndpoint)) return YES;
+    id descInlineEndpoint = UYTSafeObjectGetterIfPresent(renderer, @selector(hasDescriptorInlinePlaybackEndpoint), @selector(descriptorInlinePlaybackEndpoint));
+    if (commandHasReelWatchEndpoint(descInlineEndpoint)) return YES;
+    return NO;
+}
+
+static BOOL isShortsRenderer(id renderer, BOOL hideShorts, BOOL hideWatchMore) {
+    if (!renderer || (!hideShorts && !hideWatchMore)) return NO;
+
+    id target = UYTUnwrappedFeedRenderer(renderer) ?: renderer;
+    if (hideShorts) {
+        if (rendererHasShortsMetadata(renderer)) return YES;
+        if (target != renderer && rendererHasShortsMetadata(target)) return YES;
+        if (containsShortsMarker(NSStringFromClass([target class]))) return YES;
+    }
+
+    NSString *description = [target description];
+    if (matchesShortsString(description, hideShorts, hideWatchMore)) return YES;
+    if ([target isKindOfClass:%c(YTIElementRenderer)]) {
+        NSString *printable = printableStringFromData(((YTIElementRenderer *)target).elementData);
+        if (matchesShortsString(printable, hideShorts, hideWatchMore)) return YES;
     }
     return NO;
 }
 
-static void removeShortsItemsFromArray(NSMutableArray *items) {
-    if (!items.count) return;
+static BOOL UYTFilterShortsObjectCached(id object, NSUInteger mode);
+
+static BOOL UYTFilterShortsItemsInArray(NSMutableArray *items, NSUInteger mode) {
+    if (![items isKindOfClass:[NSMutableArray class]] || !items.count) return NO;
     NSMutableIndexSet *indexes = [NSMutableIndexSet indexSet];
     [items enumerateObjectsUsingBlock:^(id item, NSUInteger idx, BOOL *stop) {
-        if (isShortsRenderer(item)) [indexes addIndex:idx];
+        if (UYTFilterShortsObjectCached(item, mode)) [indexes addIndex:idx];
     }];
-    [items removeObjectsAtIndexes:indexes];
+    if (indexes.count) [items removeObjectsAtIndexes:indexes];
+    return items.count == 0;
 }
 
 static NSMutableArray <YTIItemSectionRenderer *> *filteredUpcomingStreamArray(NSArray <YTIItemSectionRenderer *> *array);
@@ -2657,51 +2768,191 @@ static void UYTCacheFilterDecision(NSMapTable *cache, id sectionRenderer, BOOL r
     }
 }
 
-static BOOL UYTFilterShortsSection(id sectionRenderer) {
-    if ([sectionRenderer isKindOfClass:%c(YTIShelfRenderer)] ||
-        [sectionRenderer isKindOfClass:%c(YTIItemSectionRenderer)]) {
-        NSString *sectionDescription = [sectionRenderer description];
-        if ([sectionDescription rangeOfString:@"shorts_shelf" options:NSCaseInsensitiveSearch].location != NSNotFound ||
-            containsWatchMoreShortsMarker(sectionDescription)) {
-            return YES;
+static NSUInteger UYTShortsCacheMode = 0;
+
+static BOOL UYTCachedShortsDecision(NSMapTable *cache, id object, NSUInteger mode, BOOL *found) {
+    @synchronized (cache) {
+        if (UYTShortsCacheMode != mode) {
+            [cache removeAllObjects];
+            UYTShortsCacheMode = mode;
+            if (found) *found = NO;
+            return NO;
+        }
+        NSNumber *decision = [cache objectForKey:object];
+        if (decision) {
+            if (found) *found = YES;
+            return decision.boolValue;
         }
     }
+    if (found) *found = NO;
+    return NO;
+}
+
+static void UYTCacheShortsDecision(NSMapTable *cache, id object, NSUInteger mode, BOOL remove) {
+    @synchronized (cache) {
+        if (UYTShortsCacheMode != mode) {
+            [cache removeAllObjects];
+            UYTShortsCacheMode = mode;
+        }
+        [cache setObject:@(remove) forKey:object];
+    }
+}
+
+static BOOL UYTFilterShortsShelf(id shelfRenderer, NSUInteger mode) {
+    BOOL hideShorts = (mode & 1) != 0;
+    BOOL hideWatchMore = (mode & 2) != 0;
+
+    id headerRenderer = UYTSafeObjectGetterIfPresent(shelfRenderer, @selector(hasHeaderRenderer), @selector(headerRenderer));
+    if (headerRenderer && isShortsRenderer(headerRenderer, hideShorts, hideWatchMore)) return YES;
+    id title = UYTSafeObjectGetterIfPresent(shelfRenderer, @selector(hasTitle), @selector(title));
+    if (title && hideWatchMore && containsWatchMoreShortsMarker([title description])) return YES;
+
+    id content = UYTSafeObjectGetterIfPresent(shelfRenderer, @selector(hasContent), @selector(content));
+    if (!content) return NO;
+
+    id list = UYTSafeObjectGetterIfPresent(content, @selector(hasHorizontalListRenderer), @selector(horizontalListRenderer))
+        ?: UYTSafeObjectGetterIfPresent(content, @selector(hasGridRenderer), @selector(gridRenderer))
+        ?: UYTSafeObjectGetterIfPresent(content, @selector(hasVerticalListRenderer), @selector(verticalListRenderer))
+        ?: UYTSafeObjectGetterIfPresent(content, @selector(hasExpandedShelfContentsRenderer), @selector(expandedShelfContentsRenderer));
+    NSMutableArray *items = UYTSafeObjectGetterIfPresent(list, NULL, @selector(itemsArray));
+    if (items.count) {
+        return UYTFilterShortsItemsInArray(items, mode);
+    }
+    return NO;
+}
+
+static BOOL UYTFilterShortsSection(id sectionRenderer, NSUInteger mode) {
+    BOOL hideShorts = (mode & 1) != 0;
+    BOOL hideWatchMore = (mode & 2) != 0;
+
     if ([sectionRenderer isKindOfClass:%c(YTIShelfRenderer)]) {
-        YTIShelfSupportedRenderers *content = ((YTIShelfRenderer *)sectionRenderer).content;
-        removeShortsItemsFromArray(content.horizontalListRenderer.itemsArray);
-        return NO;
+        return UYTFilterShortsShelf(sectionRenderer, mode);
     }
     if ([sectionRenderer isKindOfClass:%c(YTIItemSectionRenderer)]) {
+        id header = UYTSafeObjectGetterIfPresent(sectionRenderer, @selector(hasHeader), @selector(header));
+        if (header && matchesShortsString([header description], hideShorts, hideWatchMore)) {
+            return YES;
+        }
         NSMutableArray *contents = ((YTIItemSectionRenderer *)sectionRenderer).contentsArray;
-        removeShortsItemsFromArray(contents);
-        return contents && contents.count == 0;
+        if (contents.count) {
+            return UYTFilterShortsItemsInArray(contents, mode);
+        }
+        return NO;
     }
-    return isShortsRenderer(sectionRenderer);
+
+    Class cardListClass = objc_getClass("YTIHorizontalCardListRenderer");
+    if (cardListClass && [sectionRenderer isKindOfClass:cardListClass]) {
+        NSMutableArray *cards = UYTSafeObjectGetterIfPresent(sectionRenderer, NULL, @selector(cardsArray));
+        if (cards.count) {
+            return UYTFilterShortsItemsInArray(cards, mode);
+        }
+        return NO;
+    }
+    Class gridClass = objc_getClass("YTIGridRenderer");
+    if (gridClass && [sectionRenderer isKindOfClass:gridClass]) {
+        NSMutableArray *items = UYTSafeObjectGetterIfPresent(sectionRenderer, NULL, @selector(itemsArray));
+        if (items.count) {
+            return UYTFilterShortsItemsInArray(items, mode);
+        }
+        return NO;
+    }
+
+    id nestedShelf = UYTSafeObjectGetterIfPresent(sectionRenderer, @selector(hasShelfRenderer), @selector(shelfRenderer));
+    if (nestedShelf) return UYTFilterShortsShelf(nestedShelf, mode);
+    id nestedCardList = UYTSafeObjectGetterIfPresent(sectionRenderer, @selector(hasHorizontalCardListRenderer), @selector(horizontalCardListRenderer));
+    if (nestedCardList) {
+        NSMutableArray *cards = UYTSafeObjectGetterIfPresent(nestedCardList, NULL, @selector(cardsArray));
+        if (cards.count) return UYTFilterShortsItemsInArray(cards, mode);
+        return NO;
+    }
+    id nestedList = UYTSafeObjectGetterIfPresent(sectionRenderer, @selector(hasHorizontalListRenderer), @selector(horizontalListRenderer))
+        ?: UYTSafeObjectGetterIfPresent(sectionRenderer, @selector(hasGridRenderer), @selector(gridRenderer));
+    if (nestedList) {
+        NSMutableArray *items = UYTSafeObjectGetterIfPresent(nestedList, NULL, @selector(itemsArray));
+        if (items.count) return UYTFilterShortsItemsInArray(items, mode);
+        return NO;
+    }
+
+    return isShortsRenderer(sectionRenderer, hideShorts, hideWatchMore);
+}
+
+static BOOL UYTFilterShortsObjectCached(id object, NSUInteger mode) {
+    if (!object || !mode) return NO;
+    NSMapTable *cache = UYTFilterDecisionCache(NO);
+    BOOL found = NO;
+    BOOL remove = UYTCachedShortsDecision(cache, object, mode, &found);
+    if (!found) {
+        remove = UYTFilterShortsSection(object, mode);
+        UYTCacheShortsDecision(cache, object, mode, remove);
+    }
+    return remove;
 }
 
 static NSMutableArray <YTIItemSectionRenderer *> *filteredShortsArray(NSArray <YTIItemSectionRenderer *> *array) {
-    if (![[NSUserDefaults standardUserDefaults] boolForKey:@"hideShortsCells"] || !array) {
+    NSUInteger mode = UYTShortsFilterMode();
+    if (!mode || !array) {
         return [array mutableCopy];
     }
     NSMutableArray *newArray = [array mutableCopy];
-    NSMapTable *cache = UYTFilterDecisionCache(NO);
     NSMutableIndexSet *removeIndexes = [NSMutableIndexSet indexSet];
     [newArray enumerateObjectsUsingBlock:^(id sectionRenderer, NSUInteger idx, BOOL *stop) {
-        BOOL found = NO;
-        BOOL remove = UYTCachedFilterDecision(cache, sectionRenderer, &found);
-        if (!found) {
-            remove = UYTFilterShortsSection(sectionRenderer);
-            UYTCacheFilterDecision(cache, sectionRenderer, remove);
+        if (UYTFilterShortsObjectCached(sectionRenderer, mode)) {
+            [removeIndexes addIndex:idx];
         }
-        if (remove) [removeIndexes addIndex:idx];
     }];
     [newArray removeObjectsAtIndexes:removeIndexes];
     return newArray;
 }
 
+static BOOL isShortsSectionEntry(id entry) {
+    NSUInteger mode = UYTShortsFilterMode();
+    if (!mode || !entry) return NO;
+    if (![entry isKindOfClass:%c(GPBMessage)]) return NO;
+    return UYTFilterShortsObjectCached(entry, mode);
+}
+
+static NSArray *filteredShortsSectionEntries(NSArray *entries) {
+    NSUInteger mode = UYTShortsFilterMode();
+    if (!mode || !entries.count) return entries;
+    NSIndexSet *shortsIndexes = [entries indexesOfObjectsPassingTest:^BOOL(id entry, NSUInteger idx, BOOL *stop) {
+        if (![entry isKindOfClass:%c(GPBMessage)]) return NO;
+        return UYTFilterShortsObjectCached(entry, mode);
+    }];
+    if (!shortsIndexes.count) return entries;
+    NSMutableArray *filtered = [entries mutableCopy];
+    [filtered removeObjectsAtIndexes:shortsIndexes];
+    return filtered;
+}
+
+%hook YTArraySectionViewModel
+- (id)initWithEntries:(NSArray *)entries {
+    return %orig(filteredShortsSectionEntries(entries));
+}
+
+- (id)initWithTransform:(id)transform entries:(NSArray *)entries {
+    return %orig(transform, filteredShortsSectionEntries(entries));
+}
+
+- (void)insertEntries:(NSArray *)entries atIndex:(NSUInteger)index {
+    if (!UYTShortsFilterMode() || !entries.count) {
+        %orig;
+        return;
+    }
+    NSArray *filtered = filteredShortsSectionEntries(entries);
+    if (filtered.count) {
+        %orig(filtered, index);
+    }
+}
+
+- (void)replaceEntry:(id)oldEntry withEntry:(id)newEntry {
+    if (isShortsSectionEntry(newEntry)) return;
+    %orig;
+}
+%end
+
 %hook YTInnerTubeCollectionViewController
-- (void)displaySectionsWithReloadingSectionControllerByRenderer:(id)renderer {
-    if ([[NSUserDefaults standardUserDefaults] boolForKey:@"hideShortsCells"] || IS_ENABLED(kHideUpcomingStreams)) {
+- (void)displaySectionsWithReloadingSectionControllerByRenderer:(id)renderer animated:(BOOL)animated {
+    if (UYTShortsFilterMode() || IS_ENABLED(kHideUpcomingStreams)) {
         NSMutableArray *sectionRenderers = [self valueForKey:@"_sectionRenderers"];
         if (sectionRenderers && [sectionRenderers isKindOfClass:[NSArray class]]) {
             NSArray *filtered = filteredShortsArray(sectionRenderers);
@@ -2714,7 +2965,7 @@ static NSMutableArray <YTIItemSectionRenderer *> *filteredShortsArray(NSArray <Y
 
 - (void)addSectionsFromArray:(NSArray <YTIItemSectionRenderer *> *)array {
     NSArray *filtered = array;
-    if ([[NSUserDefaults standardUserDefaults] boolForKey:@"hideShortsCells"] && filtered) {
+    if (UYTShortsFilterMode() && filtered) {
         filtered = filteredShortsArray(filtered);
     }
     if (IS_ENABLED(kHideUpcomingStreams) && filtered) {
