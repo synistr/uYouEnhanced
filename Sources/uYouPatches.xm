@@ -1064,6 +1064,10 @@ static BOOL UYTIsMainVideoPlayer(id playerVC) {
 %end
 %end // gVarispeedOverlayModelPersistence
 
+static inline BOOL UYTSuppressFullscreenEngagementOverlay(void) {
+    return UYTHideSuggestedVideoEnabled() || IS_ENABLED(@"repeatVideo");
+}
+
 %group gYouFullscreenFixes
 
 // --- Fix Swipe-to-Exit Fullscreen When Related Videos Disabled (#57) ---
@@ -1072,14 +1076,10 @@ static BOOL UYTIsMainVideoPlayer(id playerVC) {
 // when related videos are disabled
 %hook YTFullscreenEngagementOverlayController
 - (BOOL)isEnabled {
-    // When noSuggestedVideo is enabled, completely disable the overlay
-    // so it never appears and can't block swipe-to-dismiss
-    if (UYTHideSuggestedVideoEnabled()) {
+    if (UYTSuppressFullscreenEngagementOverlay()) {
         return NO;
     }
-
-    // Also check repeatVideo - existing behavior
-    return IS_ENABLED(@"repeatVideo") ? NO : %orig;
+    return %orig;
 }
 %end
 
@@ -1121,6 +1121,30 @@ static BOOL UYTIsMainVideoPlayer(id playerVC) {
 %end
 
 %end // gYouFullscreenFixes
+
+// setEnabled:, setExpanded:, and setRelatedVideosVisible: read/write the _enabled
+// ivar directly without calling isEnabled, so hook them to keep the overlay hidden.
+%group gYouFullscreenEngagementSetters
+%hook YTFullscreenEngagementOverlayController
+- (void)setEnabled:(BOOL)enabled {
+    %orig(UYTSuppressFullscreenEngagementOverlay() ? NO : enabled);
+}
+- (void)setExpanded:(BOOL)expanded {
+    %orig(UYTSuppressFullscreenEngagementOverlay() ? NO : expanded);
+}
+- (void)setRelatedVideosVisible:(BOOL)visible {
+    %orig(UYTSuppressFullscreenEngagementOverlay() ? NO : visible);
+}
+%end
+%end
+
+%group gYouFullscreenEngagementAvailability
+%hook YTFullscreenEngagementOverlayController
+- (BOOL)isEngagementOverlayAvailable {
+    return UYTSuppressFullscreenEngagementOverlay() ? NO : %orig;
+}
+%end
+%end
 
 // --- uYou "Reorder Tabs" integration ---------------------------------------
 // Class is declared in uYouPlusThemes.h; category adds the init signature.
@@ -1625,4 +1649,15 @@ static void UYUApplyUYouPivotItem(id bar, id renderer) {
 
     // Initialize fullscreen fixes (always active when noSuggestedVideo is used)
     %init(gYouFullscreenFixes);
+    Class fullscreenEngagementClass = %c(YTFullscreenEngagementOverlayController);
+    if (fullscreenEngagementClass) {
+        if ([fullscreenEngagementClass instancesRespondToSelector:@selector(setEnabled:)]
+            && [fullscreenEngagementClass instancesRespondToSelector:@selector(setExpanded:)]
+            && [fullscreenEngagementClass instancesRespondToSelector:@selector(setRelatedVideosVisible:)]) {
+            %init(gYouFullscreenEngagementSetters);
+        }
+        if ([fullscreenEngagementClass instancesRespondToSelector:@selector(isEngagementOverlayAvailable)]) {
+            %init(gYouFullscreenEngagementAvailability);
+        }
+    }
 }

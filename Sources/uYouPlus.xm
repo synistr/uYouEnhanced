@@ -1934,6 +1934,29 @@ static void UYTLaunchShortsDownload(UIView *sourceView) {
 %end
 %end
 
+@interface YTAutonavEndscreenController : NSObject
+- (BOOL)shouldShowEndscreen;
+- (BOOL)shouldStartCountdown;
+- (BOOL)shouldAutonavInBackground;
+- (void)showEndscreen;
+@end
+
+@interface YTAutoplayAutonavController : NSObject
+- (BOOL)shouldShowAutonavEndscreen;
+- (BOOL)canRunTimelyShelfCountdown;
+- (void)startCountdown;
+@end
+
+@interface YTAutoplayAutonavWatchFeedLayoutController : NSObject
+- (BOOL)shouldShowAutonavEndscreen;
+- (void)watchPlaybackDidFinish;
+@end
+
+@interface YTMainAppVideoPlayerOverlayView (uYouEnhancedSuggestedVideo)
+- (void)setAutonavPreviewViewVisible:(BOOL)visible;
+- (void)updateAutonavPreviewView;
+@end
+
 %group gSection5
 
 // YTNoSuggestedVideo - https://github.com/bhackel/YTNoSuggestedVideo
@@ -1946,6 +1969,80 @@ static void UYTLaunchShortsDownload(UIView *sourceView) {
 }
 %end
 
+%end
+
+// Modern YouTube splits end-of-video autonav, timely shelf countdown,
+// watch-feed post-play autoscroll, and preview cards across extra controllers.
+%group gSuggestedVideoAutonavEndscreen
+%hook YTAutonavEndscreenController
+- (BOOL)shouldShowEndscreen {
+    return UYTHideSuggestedVideoEnabled() ? NO : %orig;
+}
+- (void)showEndscreen {
+    if (UYTHideSuggestedVideoEnabled()) return;
+    %orig;
+}
+%end
+%end
+
+%group gSuggestedVideoAutonavCountdown
+%hook YTAutonavEndscreenController
+- (BOOL)shouldStartCountdown {
+    return UYTHideSuggestedVideoEnabled() ? NO : %orig;
+}
+- (BOOL)shouldAutonavInBackground {
+    return UYTHideSuggestedVideoEnabled() ? NO : %orig;
+}
+%end
+%end
+
+%group gSuggestedVideoAutoplayController
+%hook YTAutoplayAutonavController
+- (BOOL)shouldShowAutonavEndscreen {
+    return UYTHideSuggestedVideoEnabled() ? NO : %orig;
+}
+- (void)startCountdown {
+    if (UYTHideSuggestedVideoEnabled()) return;
+    %orig;
+}
+%end
+%end
+
+%group gSuggestedVideoTimelyShelf
+%hook YTAutoplayAutonavController
+- (BOOL)canRunTimelyShelfCountdown {
+    return UYTHideSuggestedVideoEnabled() ? NO : %orig;
+}
+%end
+%end
+
+%group gSuggestedVideoWatchFeedLayout
+%hook YTAutoplayAutonavWatchFeedLayoutController
+- (BOOL)shouldShowAutonavEndscreen {
+    return UYTHideSuggestedVideoEnabled() ? NO : %orig;
+}
+- (void)watchPlaybackDidFinish {
+    if (UYTHideSuggestedVideoEnabled()) return;
+    %orig;
+}
+%end
+%end
+
+%group gSuggestedVideoAutonavPreview
+%hook YTMainAppVideoPlayerOverlayView
+- (void)setAutonavPreviewViewVisible:(BOOL)visible {
+    %orig(UYTHideSuggestedVideoEnabled() ? NO : visible);
+}
+- (void)updateAutonavPreviewView {
+    if (UYTHideSuggestedVideoEnabled()) {
+        if ([self respondsToSelector:@selector(setAutonavPreviewViewVisible:)]) {
+            [self setAutonavPreviewViewVisible:NO];
+        }
+        return;
+    }
+    %orig;
+}
+%end
 %end
 
 // YTTapToSeek - https://github.com/bhackel/YTTapToSeek
@@ -2171,9 +2268,36 @@ static inline UIInterfaceOrientationMask UYTForceLandscapeRightMask(UIInterfaceO
 %end
 %end
 
+@interface YTAutonavSwitch : UIControl
+@end
+
 @interface YTMainAppControlsOverlayView (uYouEnhanced)
 - (void)uyt_attachSaveRerouteToSubviews:(UIView *)view depth:(NSInteger)depth;
+- (UIView *)autonavSwitch;
 @end
+
+static UIView *UYTAutonavSwitchFromOverlay(YTMainAppControlsOverlayView *overlay) {
+    if (!overlay) return nil;
+    if ([overlay respondsToSelector:@selector(autonavSwitch)]) {
+        UIView *sw = [overlay autonavSwitch];
+        if ([sw isKindOfClass:[UIView class]]) return sw;
+    }
+    @try {
+        id sw = [overlay valueForKey:@"_autonavSwitch"];
+        if ([sw isKindOfClass:[UIView class]]) return (UIView *)sw;
+    } @catch (NSException *e) {}
+    @try {
+        UIView *container = [overlay valueForKey:@"_topControlsAccessibilityContainerView"];
+        NSArray<UIView *> *views = [container isKindOfClass:[UIView class]] ? container.subviews : overlay.subviews;
+        for (UIView *sub in views) {
+            NSString *ident = sub.accessibilityIdentifier.lowercaseString ?: @"";
+            if ([ident isEqualToString:@"id.autoplay.toggle.button"] || [ident containsString:@"autoplay"]) {
+                return sub;
+            }
+        }
+    } @catch (NSException *e) {}
+    return nil;
+}
 
 %group gSection9
 
@@ -2204,12 +2328,13 @@ static inline UIInterfaceOrientationMask UYTForceLandscapeRightMask(UIInterfaceO
 }
 - (YTQTMButton *)buttonWithImage:(UIImage *)image accessibilityLabel:(NSString *)accessibilityLabel verticalContentPadding:(CGFloat)verticalContentPadding {
     YTQTMButton *button = %orig;
-    // #1014: the old setAutoplaySwitchButtonRenderer: selector is gone on
-    // modern builds; hide the switch at creation time instead.
+    // Fallback for builds that create the autoplay toggle as a YTQTMButton.
     if (IS_ENABLED(kHideAutoplaySwitch) && button) {
         NSString *ident = button.accessibilityIdentifier.lowercaseString ?: @"";
         NSString *lbl = accessibilityLabel.lowercaseString ?: @"";
-        if ([ident containsString:@"autoplay"] || [lbl containsString:@"autoplay"]) {
+        if ([ident isEqualToString:@"id.autoplay.toggle.button"]
+            || [ident containsString:@"autoplay"] || [ident containsString:@"autonav"]
+            || [lbl containsString:@"autoplay"]) {
             button.hidden = YES;
         }
     }
@@ -2243,9 +2368,15 @@ static inline UIInterfaceOrientationMask UYTForceLandscapeRightMask(UIInterfaceO
 }
 // Hide Autoplay switch
 - (void)setAutoplaySwitchButtonRenderer:(id)arg1 {
-    if (!IS_ENABLED(kHideAutoplaySwitch)) {
-        %orig;
+    if (IS_ENABLED(kHideAutoplaySwitch)) {
+        %orig(nil);
+        UIView *autonavSwitch = UYTAutonavSwitchFromOverlay(self);
+        if (autonavSwitch) {
+            autonavSwitch.hidden = YES;
+        }
+        return;
     }
+    %orig;
 }
 - (void)setYoutubeMusicButton:(id)arg1 {
     if (IS_ENABLED(kHideYTMusicButton)) {
@@ -2283,6 +2414,12 @@ static inline UIInterfaceOrientationMask UYTForceLandscapeRightMask(UIInterfaceO
 // Hide Video Player Collapse Button - @arichornlover
 %hook YTMainAppControlsOverlayView
 - (void)layoutSubviews {
+    if (IS_ENABLED(kHideAutoplaySwitch)) {
+        UIView *autonavSwitch = UYTAutonavSwitchFromOverlay(self);
+        if (autonavSwitch && !autonavSwitch.hidden) {
+            autonavSwitch.hidden = YES;
+        }
+    }
     %orig;
     if (IS_ENABLED(kDisableCollapseButton)) {
         if (self.watchCollapseButton) {
@@ -2307,6 +2444,55 @@ static inline UIInterfaceOrientationMask UYTForceLandscapeRightMask(UIInterfaceO
 }
 %end
 
+%end
+
+// YTAutonavSwitch is a UIControl subclass built outside buttonWithImage:.
+%group gHideAutoplaySwitchView
+%hook YTAutonavSwitch
+- (void)setHidden:(BOOL)hidden {
+    %orig(IS_ENABLED(kHideAutoplaySwitch) ? YES : hidden);
+}
+- (void)didMoveToWindow {
+    %orig;
+    if (IS_ENABLED(kHideAutoplaySwitch)) {
+        self.hidden = YES;
+    }
+}
+%end
+%end
+
+%group gHideAutoplaySwitchAvailability
+%hook YTMainAppControlsOverlayView
+- (void)updateAutonavSwitchAvailability {
+    %orig;
+    if (IS_ENABLED(kHideAutoplaySwitch)) {
+        UIView *autonavSwitch = UYTAutonavSwitchFromOverlay(self);
+        if (autonavSwitch) {
+            autonavSwitch.hidden = YES;
+        }
+    }
+}
+%end
+%end
+
+%group gHideAutoplaySwitchForceHidden
+%hook YTMainAppControlsOverlayView
+- (void)setForceAutonavSwitchHidden:(BOOL)hidden {
+    %orig(IS_ENABLED(kHideAutoplaySwitch) ? YES : hidden);
+}
+- (BOOL)forceAutonavSwitchHidden {
+    return IS_ENABLED(kHideAutoplaySwitch) ? YES : %orig;
+}
+%end
+%end
+
+%group gHideAutoplaySwitchHighlight
+%hook YTMainAppControlsOverlayView
+- (void)showAutonavSwitchHighlightAnimation {
+    if (IS_ENABLED(kHideAutoplaySwitch)) return;
+    %orig;
+}
+%end
 %end
 
 // Hide Fullscreen Button - @arichornlover
@@ -3243,6 +3429,56 @@ static NSMutableArray <YTIItemSectionRenderer *> *filteredUpcomingStreamArray(NS
     %init(gSection11);
     %init(gSection12);
     %init(gSection13);
+
+    if (%c(YTAutonavSwitch) != Nil) {
+        %init(gHideAutoplaySwitchView);
+    }
+    Class controlsOverlayClass = %c(YTMainAppControlsOverlayView);
+    if (controlsOverlayClass) {
+        if ([controlsOverlayClass instancesRespondToSelector:@selector(updateAutonavSwitchAvailability)]) {
+            %init(gHideAutoplaySwitchAvailability);
+        }
+        if ([controlsOverlayClass instancesRespondToSelector:@selector(setForceAutonavSwitchHidden:)]
+            && [controlsOverlayClass instancesRespondToSelector:@selector(forceAutonavSwitchHidden)]) {
+            %init(gHideAutoplaySwitchForceHidden);
+        }
+        if ([controlsOverlayClass instancesRespondToSelector:@selector(showAutonavSwitchHighlightAnimation)]) {
+            %init(gHideAutoplaySwitchHighlight);
+        }
+    }
+    Class autonavEndscreenClass = %c(YTAutonavEndscreenController);
+    if (autonavEndscreenClass) {
+        if ([autonavEndscreenClass instancesRespondToSelector:@selector(shouldShowEndscreen)]
+            && [autonavEndscreenClass instancesRespondToSelector:@selector(showEndscreen)]) {
+            %init(gSuggestedVideoAutonavEndscreen);
+        }
+        if ([autonavEndscreenClass instancesRespondToSelector:@selector(shouldStartCountdown)]
+            && [autonavEndscreenClass instancesRespondToSelector:@selector(shouldAutonavInBackground)]) {
+            %init(gSuggestedVideoAutonavCountdown);
+        }
+    }
+    Class autoplayAutonavClass = %c(YTAutoplayAutonavController);
+    if (autoplayAutonavClass) {
+        if ([autoplayAutonavClass instancesRespondToSelector:@selector(shouldShowAutonavEndscreen)]
+            && [autoplayAutonavClass instancesRespondToSelector:@selector(startCountdown)]) {
+            %init(gSuggestedVideoAutoplayController);
+        }
+        if ([autoplayAutonavClass instancesRespondToSelector:@selector(canRunTimelyShelfCountdown)]) {
+            %init(gSuggestedVideoTimelyShelf);
+        }
+    }
+    Class watchFeedAutonavClass = %c(YTAutoplayAutonavWatchFeedLayoutController);
+    if (watchFeedAutonavClass
+        && [watchFeedAutonavClass instancesRespondToSelector:@selector(shouldShowAutonavEndscreen)]
+        && [watchFeedAutonavClass instancesRespondToSelector:@selector(watchPlaybackDidFinish)]) {
+        %init(gSuggestedVideoWatchFeedLayout);
+    }
+    Class playerOverlayViewClass = %c(YTMainAppVideoPlayerOverlayView);
+    if (playerOverlayViewClass
+        && [playerOverlayViewClass instancesRespondToSelector:@selector(setAutonavPreviewViewVisible:)]
+        && [playerOverlayViewClass instancesRespondToSelector:@selector(updateAutonavPreviewView)]) {
+        %init(gSuggestedVideoAutonavPreview);
+    }
 
     if (IS_ENABLED(kYTMiniPlayer)) {
         %init(gYTMiniPlayerEnabler);
