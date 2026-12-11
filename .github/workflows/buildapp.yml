@@ -83,7 +83,7 @@ jobs:
 
       - name: Install Dependencies
         run: |
-          brew install ldid dpkg make wget unzip jq pipx meson ninja gnu-sed autoconf automake libtool pkgconf pngquant
+          HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_UPGRADE=1 HOMEBREW_NO_INSTALLED_DEPENDENTS_CHECK=1 brew install --force-bottle ldid dpkg make unzip
 
       - name: Set PATH
         run: echo "$(brew --prefix make)/libexec/gnubin" >> $GITHUB_PATH
@@ -191,7 +191,7 @@ jobs:
       - name: Build YTUHD decoder libraries
         if: ${{ inputs.ytuhd }}
         run: |
-          brew install meson ninja
+          pipx install meson && { command -v ninja || pipx install ninja; }
           YTUHD="$GITHUB_WORKSPACE/main/Tweaks/YTUHD"
           "$YTUHD/vendor/build_libvpx.sh"
           "$YTUHD/vendor/build_dav1d.sh"
