@@ -248,7 +248,7 @@ jobs:
         uses: actions/cache/restore@v6
         with:
           path: main/modules/ffmpeg
-          key: ffmpegkit-${{ runner.os }}-${{ runner.arch }}-v9.0.2-${{ hashFiles('main/tools/fetch-ffmpegkit.sh') }}
+          key: ffmpegkit-macOS-00016661fcb6487e61d8172d55bc141a2c97975fd3b095576be75c07359fda14
 
       - name: Build FFmpegKit from source
         if: ${{ steps.ffmpeg_cache.outputs.cache-hit != 'true' }}
