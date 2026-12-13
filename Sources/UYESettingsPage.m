@@ -4,7 +4,6 @@
 
 @interface YTSettingsSectionController (UYESettings)
 - (instancetype)initWithTitle:(NSString *)title items:(NSArray *)items;
-@property(nonatomic, copy) NSString *titleDescription;
 @end
 
 @protocol UYESettingsList <NSObject>
@@ -15,7 +14,6 @@
 @interface UYESettingsGroup ()
 @property(nonatomic, copy) NSString *title;
 @property(nonatomic, strong) NSMutableArray<YTSettingsSectionItem *> *items;
-@property(nonatomic, strong) NSMutableArray<YTSettingsSectionItem *> *searchItems;
 @end
 
 static char UYEPreferenceKey;
@@ -29,38 +27,24 @@ static char UYEPageKey;
 
 - (void)addItem:(YTSettingsSectionItem *)item {
     [self.items addObject:item];
-    [self.searchItems addObject:item];
 }
 
 - (void)addSwitch:(NSString *)title description:(NSString *)description key:(NSString *)key
            action:(BOOL (^)(YTSettingsCell *, BOOL))action {
     Class itemClass = NSClassFromString(@"YTSettingsSectionItem");
     BOOL on = [[NSUserDefaults standardUserDefaults] boolForKey:key];
-    // YouTube updates the visible cell but reuses the original models when
-    // reopening a page or repeating a search. Keep both in sync on success.
-    __block __weak YTSettingsSectionItem *pageRow;
-    __block __weak YTSettingsSectionItem *searchRow;
+    // The page and search share this model. Update it when the toggle succeeds.
+    __block __weak YTSettingsSectionItem *weakItem;
     BOOL (^toggle)(YTSettingsCell *, BOOL) = ^BOOL(YTSettingsCell *cell, BOOL enabled) {
         if (!action(cell, enabled)) return NO;
-        pageRow.on = enabled;
-        searchRow.on = enabled;
+        weakItem.on = enabled;
         return YES;
     };
     YTSettingsSectionItem *item = [itemClass switchItemWithTitle:title titleDescription:description
         accessibilityIdentifier:nil switchOn:on switchBlock:toggle settingItemId:0];
-    pageRow = item;
+    weakItem = item;
     objc_setAssociatedObject(item, &UYEPreferenceKey, key, OBJC_ASSOCIATION_COPY_NONATOMIC);
-    if (!self.searchFormat) {
-        [self addItem:item];
-        return;
-    }
-
-    NSString *fullTitle = [NSString stringWithFormat:self.searchFormat, title];
-    YTSettingsSectionItem *result = [itemClass switchItemWithTitle:fullTitle titleDescription:self.note
-        accessibilityIdentifier:nil switchOn:on switchBlock:toggle settingItemId:0];
-    searchRow = result;
-    [self.items addObject:item];
-    [self.searchItems addObject:result];
+    [self addItem:item];
 }
 @end
 
@@ -103,7 +87,6 @@ static char UYEPageKey;
     UYESettingsGroup *group = [UYESettingsGroup new];
     group.title = title;
     group.items = [NSMutableArray array];
-    group.searchItems = [NSMutableArray array];
     [self.groups addObject:group];
     return group;
 }
@@ -120,8 +103,6 @@ static char UYEPageKey;
         for (UYESettingsGroup *group in self.groups) {
             YTSettingsSectionController *section = [[NSClassFromString(@"YTSettingsSectionController") alloc]
                 initWithTitle:group.title items:group.items];
-            if (group.note && [section respondsToSelector:@selector(setTitleDescription:)])
-                section.titleDescription = group.note;
             [sections addObject:section];
         }
         [(id<UYESettingsList>)child setSectionControllers:sections reloadData:YES];
@@ -131,7 +112,7 @@ static char UYEPageKey;
     }
     // Older pickers may only support a single section.
     NSMutableArray *items = [NSMutableArray array];
-    for (UYESettingsGroup *group in self.groups) [items addObjectsFromArray:group.searchItems];
+    for (UYESettingsGroup *group in self.groups) [items addObjectsFromArray:group.items];
     picker = [[pickerClass alloc] initWithNavTitle:self.title pickerSectionTitle:nil rows:items
         selectedItemIndex:NSNotFound parentResponder:controller.parentResponder];
     [controller pushViewController:picker];
@@ -164,7 +145,7 @@ static char UYESearchItemsKey;
     NSMutableArray *items = [NSMutableArray array];
     for (UYESettingsPage *page in pages) {
         NSMutableArray *rows = [NSMutableArray array];
-        for (UYESettingsGroup *group in page.groups) [rows addObjectsFromArray:group.searchItems];
+        for (UYESettingsGroup *group in page.groups) [rows addObjectsFromArray:group.items];
         if (!rows.count) continue;
         if (supportsPages) {
             YTSettingsSectionItem *link = [page linkForController:controller];
