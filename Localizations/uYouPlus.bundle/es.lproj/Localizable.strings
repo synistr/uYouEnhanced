@@ -102,6 +102,8 @@
 
 // Shorts controls overlay options
 "SHORTS_CONTROLS_OVERLAY_OPTIONS" = "💥 Configurar superposición de Shorts";
+"PAUSE_SHORTS_IN_BACKGROUND" = "Pausar Shorts en segundo plano";
+"PAUSE_SHORTS_IN_BACKGROUND_DESC" = "No afecta a la reproducción en segundo plano de los vídeos normales.";
 
 "HIDE_SUPER_THANKS" = "Ocultar banner 'Comprar Supergracias";
 "HIDE_SUPER_THANKS_DESC" = "Oculta el banner 'Comprar Supergracias' en Shorts.";

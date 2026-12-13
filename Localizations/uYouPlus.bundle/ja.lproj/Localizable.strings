@@ -102,6 +102,8 @@
 
 // Shorts controls overlay options
 "SHORTS_CONTROLS_OVERLAY_OPTIONS" = "💥 ショートのオーバーレイ設定";
+"PAUSE_SHORTS_IN_BACKGROUND" = "バックグラウンドでショート動画を一時停止";
+"PAUSE_SHORTS_IN_BACKGROUND_DESC" = "通常の動画のバックグラウンド再生には影響しません。";
 
 "HIDE_SUPER_THANKS" = "[Super Thanks を購入] バナーを非表示";
 "HIDE_SUPER_THANKS_DESC" = "[Super Thanks を購入] バナーを非表示にします";

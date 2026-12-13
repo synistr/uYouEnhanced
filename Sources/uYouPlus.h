@@ -130,6 +130,7 @@ static NSString *const kHideShortsDownloadButton = @"hideShortsDownloadButton_en
 static NSString *const kHideShortsRemixButton = @"hideShortsRemixButton_enabled";
 static NSString *const kHideShortsStatsButton = @"hideShortsStatsButton_enabled";
 static NSString *const kDisableResumeToShorts = @"disableResumeToShorts_enabled";
+static NSString *const kPauseShortsInBackground = @"pauseShortsInBackground_enabled";
 static NSString *const kRedSubscribeButton = @"redSubscribeButton_enabled";
 static NSString *const kHideButtonContainers = @"hideButtonContainers_enabled";
 static NSString *const kHideConnectButton = @"hideConnectButton_enabled";

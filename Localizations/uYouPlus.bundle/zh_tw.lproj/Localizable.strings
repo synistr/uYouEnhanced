@@ -102,6 +102,8 @@
 
 // Shorts controls overlay options
 "SHORTS_CONTROLS_OVERLAY_OPTIONS" = "💥 Shorts 懸浮控制選項";
+"PAUSE_SHORTS_IN_BACKGROUND" = "在背景暫停播放 Shorts";
+"PAUSE_SHORTS_IN_BACKGROUND_DESC" = "不影響一般影片的背景播放。";
 
 "HIDE_SUPER_THANKS" = "隱藏 '購買超級感謝' 橫幅";
 "HIDE_SUPER_THANKS_DESC" = "在 Shorts 中隱藏 '購買超級感謝' 橫幅.";

@@ -102,6 +102,8 @@
 
 // Shorts controls overlay options
 "SHORTS_CONTROLS_OVERLAY_OPTIONS" = "💥 Options de la superposition de commandes de Shorts";
+"PAUSE_SHORTS_IN_BACKGROUND" = "Mettre les Shorts en pause en arrière-plan";
+"PAUSE_SHORTS_IN_BACKGROUND_DESC" = "La lecture en arrière-plan des vidéos classiques reste inchangée.";
 
 "HIDE_SUPER_THANKS" = "Masquer la bannière 'Acheter des Super Thanks'";
 "HIDE_SUPER_THANKS_DESC" = "Masquer la bannière 'Acheter des Super Thanks' dans les Shorts.";

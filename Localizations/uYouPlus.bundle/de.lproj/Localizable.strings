@@ -102,6 +102,8 @@
 
 // Shorts controls overlay options
 "SHORTS_CONTROLS_OVERLAY_OPTIONS" = "💥 Shorts Controls Overlay-Optionen";
+"PAUSE_SHORTS_IN_BACKGROUND" = "Shorts im Hintergrund pausieren";
+"PAUSE_SHORTS_IN_BACKGROUND_DESC" = "Für normale Videos bleibt die Hintergrundwiedergabe unverändert.";
 
 "HIDE_SUPER_THANKS" = "'Buy Super Thanks'-Banner ausblenden";
 "HIDE_SUPER_THANKS_DESC" = "Ausblenden des \"Buy Super Thanks\"-Banners in bestimmten Shorts.";

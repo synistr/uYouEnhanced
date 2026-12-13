@@ -1085,9 +1085,31 @@ static void UYTLaunchShortsDownload(UIView *sourceView) {
     }
 }
 
+// Both the current Short and preloaded neighbours receive this callback.
+static void UYTPauseShortsInBackground(id reel) {
+    if (!IS_ENABLED(kPauseShortsInBackground) || ![reel respondsToSelector:@selector(pause)]) return;
+    YTPlayerViewController *player = UYTSafeValueForKey(reel, @"player");
+    if (![player isKindOfClass:[UIViewController class]] || !player.viewIfLoaded.window) return;
+    if ([UYTSafeValueForKey(reel, @"isPictureInPicturePlayback") boolValue]) return;
+    if ([player respondsToSelector:@selector(isMDXActive)] && player.isMDXActive) return;
+    [reel pause];
+}
+
+%hook YTReelContainerViewController
+- (void)appDidEnterBackground {
+    %orig;
+    UYTPauseShortsInBackground(self);
+}
+%end
+
 // uYou asks whichever reel controller is on screen for this selector, so add
 // it to all of the classes that can be instantiated instead of only the base.
 %hook YTReelPlayerViewController
+- (void)appDidEnterBackground {
+    %orig;
+    UYTPauseShortsInBackground(self);
+}
+
 %new
 - (NSString *)activeReelPlaybackVideoID {
     return UYTReelVideoID(self);

@@ -102,6 +102,8 @@
 
 // Shorts controls overlay options
 "SHORTS_CONTROLS_OVERLAY_OPTIONS" = "💥 Shorts controls overlay options";
+"PAUSE_SHORTS_IN_BACKGROUND" = "Shorts op de achtergrond pauzeren";
+"PAUSE_SHORTS_IN_BACKGROUND_DESC" = "Dit heeft geen invloed op het afspelen van gewone video's op de achtergrond.";
 
 "HIDE_SUPER_THANKS" = "Hide \"Buy Super Thanks\" banner";
 "HIDE_SUPER_THANKS_DESC" = "";

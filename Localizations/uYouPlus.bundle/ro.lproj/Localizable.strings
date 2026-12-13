@@ -102,6 +102,8 @@
 
 // Shorts controls overlay options
 "SHORTS_CONTROLS_OVERLAY_OPTIONS" = "💥 Shorts controls overlay options";
+"PAUSE_SHORTS_IN_BACKGROUND" = "Întrerupe redarea Shorts în fundal";
+"PAUSE_SHORTS_IN_BACKGROUND_DESC" = "Redarea în fundal a videoclipurilor obișnuite rămâne neschimbată.";
 
 "HIDE_SUPER_THANKS" = "Hide \"Buy Super Thanks\" banner";
 "HIDE_SUPER_THANKS_DESC" = "";

@@ -118,6 +118,8 @@ https://github.com/PoomSmart/Return-YouTube-Dislikes/tree/main/layout/Library/Ap
 
 // Shorts controls overlay options
 "SHORTS_CONTROLS_OVERLAY_OPTIONS" = "💥 Shorts controls overlay options";
+"PAUSE_SHORTS_IN_BACKGROUND" = "Pause Shorts in the background";
+"PAUSE_SHORTS_IN_BACKGROUND_DESC" = "Doesn’t affect background playback for regular videos.";
 
 "HIDE_SUPER_THANKS" = "Hide \"Buy Super Thanks\" banner";
 "HIDE_SUPER_THANKS_DESC" = "";

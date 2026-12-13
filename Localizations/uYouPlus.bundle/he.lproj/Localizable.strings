@@ -102,6 +102,8 @@
 
 // Shorts controls overlay options
 "SHORTS_CONTROLS_OVERLAY_OPTIONS" = "💥 Shorts controls overlay options";
+"PAUSE_SHORTS_IN_BACKGROUND" = "השהיית סרטוני Shorts ברקע";
+"PAUSE_SHORTS_IN_BACKGROUND_DESC" = "ההגדרה לא משפיעה על הפעלת סרטונים רגילים ברקע.";
 
 "HIDE_SUPER_THANKS" = "Hide \"Buy Super Thanks\" banner";
 "HIDE_SUPER_THANKS_DESC" = "";

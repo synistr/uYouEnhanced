@@ -102,6 +102,8 @@
 
 // Shorts controls overlay options
 "SHORTS_CONTROLS_OVERLAY_OPTIONS" = "💥 Ustawienia odtwarzacza dla Shorts";
+"PAUSE_SHORTS_IN_BACKGROUND" = "Wstrzymuj Shorts w tle";
+"PAUSE_SHORTS_IN_BACKGROUND_DESC" = "Nie wpływa na odtwarzanie zwykłych filmów w tle.";
 
 "HIDE_SUPER_THANKS" = "Ukryj przycisk superpodziękowania";
 "HIDE_SUPER_THANKS_DESC" = "";

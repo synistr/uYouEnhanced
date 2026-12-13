@@ -102,6 +102,8 @@
 
 // Shorts controls overlay options
 "SHORTS_CONTROLS_OVERLAY_OPTIONS" = "💥 Shorts controls overlay options";
+"PAUSE_SHORTS_IN_BACKGROUND" = "Shorts-videók szüneteltetése a háttérben";
+"PAUSE_SHORTS_IN_BACKGROUND_DESC" = "A normál videók háttérben történő lejátszása nem változik.";
 
 "HIDE_SUPER_THANKS" = "Hide \"Buy Super Thanks\" banner";
 "HIDE_SUPER_THANKS_DESC" = "";

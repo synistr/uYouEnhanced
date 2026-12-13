@@ -102,6 +102,8 @@
 
 // ตัวเลือกควบคุมของ Shorts
 "SHORTS_CONTROLS_OVERLAY_OPTIONS" = "💥 ตัวเลือกควบคุมของ Shorts";
+"PAUSE_SHORTS_IN_BACKGROUND" = "หยุดเล่น Shorts ชั่วคราวเมื่ออยู่ในเบื้องหลัง";
+"PAUSE_SHORTS_IN_BACKGROUND_DESC" = "ไม่มีผลต่อการเล่นวิดีโอทั่วไปในเบื้องหลัง";
 
 "HIDE_SUPER_THANKS" = "ซ่อนแบนเนอร์ 'ซื้อ Super Thanks'";
 "HIDE_SUPER_THANKS_DESC" = "";

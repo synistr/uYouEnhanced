@@ -102,6 +102,8 @@
 
 // Shorts controls overlay options
 "SHORTS_CONTROLS_OVERLAY_OPTIONS" = "💥 Shorts 재생 오버레이 설정";
+"PAUSE_SHORTS_IN_BACKGROUND" = "백그라운드에서 Shorts 일시중지";
+"PAUSE_SHORTS_IN_BACKGROUND_DESC" = "일반 동영상의 백그라운드 재생에는 영향을 주지 않습니다.";
 
 "HIDE_SUPER_THANKS" = "'Super Thanks 구매' 배너 숨기기";
 "HIDE_SUPER_THANKS_DESC" = "";

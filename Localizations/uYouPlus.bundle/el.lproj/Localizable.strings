@@ -102,6 +102,8 @@
 
 // Shorts controls overlay options
 "SHORTS_CONTROLS_OVERLAY_OPTIONS" = "💥 Shorts Controls Overlay Options";
+"PAUSE_SHORTS_IN_BACKGROUND" = "Παύση των Shorts στο παρασκήνιο";
+"PAUSE_SHORTS_IN_BACKGROUND_DESC" = "Δεν επηρεάζει την αναπαραγωγή κανονικών βίντεο στο παρασκήνιο.";
 
 "HIDE_SUPER_THANKS" = "Hide \"Buy Super Thanks\" banner";
 "HIDE_SUPER_THANKS_DESC" = "";

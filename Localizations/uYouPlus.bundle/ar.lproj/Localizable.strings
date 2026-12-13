@@ -102,6 +102,8 @@
 
 // Shorts controls overlay options
 "SHORTS_CONTROLS_OVERLAY_OPTIONS" = "💥 خيارات طبقة التحكم بمقاطع Shorts";
+"PAUSE_SHORTS_IN_BACKGROUND" = "إيقاف Shorts مؤقتًا في الخلفية";
+"PAUSE_SHORTS_IN_BACKGROUND_DESC" = "لا يؤثر هذا الخيار في تشغيل الفيديوهات العادية في الخلفية.";
 
 "HIDE_SUPER_THANKS" = "إخفاء عبارة 'شراء سوبر شكراً' في المقاطع القصيرة";
 "HIDE_SUPER_THANKS_DESC" = "إخفاء لافتة 'Buy Super Thanks' من مقاطع Shorts.";

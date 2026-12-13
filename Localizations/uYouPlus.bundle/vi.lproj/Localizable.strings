@@ -102,6 +102,8 @@
 
 // Shorts controls overlay options
 "SHORTS_CONTROLS_OVERLAY_OPTIONS" = "💥 Tùy chọn hiển thị trong Shorts";
+"PAUSE_SHORTS_IN_BACKGROUND" = "Tạm dừng Shorts khi chạy nền";
+"PAUSE_SHORTS_IN_BACKGROUND_DESC" = "Không ảnh hưởng đến tính năng phát trong nền của video thông thường.";
 
 "HIDE_SUPER_THANKS" = "Ẩn biểu ngữ 'Mua ảnh động Super Thanks'";
 "HIDE_SUPER_THANKS_DESC" = "Ẩn biểu ngữ 'Mua ảnh động Super Thanks'.";

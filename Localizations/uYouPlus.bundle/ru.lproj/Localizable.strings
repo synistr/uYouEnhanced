@@ -102,6 +102,8 @@
 
 // Shorts controls overlay options
 "SHORTS_CONTROLS_OVERLAY_OPTIONS" = "💥 Параметры элементов оверлея в Shorts";
+"PAUSE_SHORTS_IN_BACKGROUND" = "Приостанавливать Shorts в фоне";
+"PAUSE_SHORTS_IN_BACKGROUND_DESC" = "Не влияет на фоновое воспроизведение обычных видео.";
 
 "HIDE_SUPER_THANKS" = "Скрыть баннер 'Купить суперспасибо'";
 "HIDE_SUPER_THANKS_DESC" = "Скрывает баннер 'Купить суперспасибо' в Shorts.";

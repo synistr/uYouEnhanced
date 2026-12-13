@@ -102,6 +102,8 @@
 
 // Shorts controls overlay options
 "SHORTS_CONTROLS_OVERLAY_OPTIONS" = "💥 Shorts kontrolleri kaplama seçenekleri";
+"PAUSE_SHORTS_IN_BACKGROUND" = "Shorts videolarını arka planda duraklat";
+"PAUSE_SHORTS_IN_BACKGROUND_DESC" = "Normal videoların arka planda oynatılmasını etkilemez.";
 
 "HIDE_SUPER_THANKS" = "\"Süper Teşekkürler Satın Al\" bandını gizle";
 "HIDE_SUPER_THANKS_DESC" = "";

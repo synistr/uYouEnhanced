@@ -102,6 +102,8 @@
 
 // Shorts controls overlay options
 "SHORTS_CONTROLS_OVERLAY_OPTIONS" = "💥 Shorts 短片播放器选项";
+"PAUSE_SHORTS_IN_BACKGROUND" = "在后台暂停播放 Shorts";
+"PAUSE_SHORTS_IN_BACKGROUND_DESC" = "不影响普通视频的后台播放。";
 
 "HIDE_SUPER_THANKS" = "隐藏“购买超级感谢”横幅";
 "HIDE_SUPER_THANKS_DESC" = "隐藏出现在部分 Shorts 短片中的“购买超级感谢”横幅。";

@@ -102,6 +102,8 @@
 
 // Shorts controls overlay options
 "SHORTS_CONTROLS_OVERLAY_OPTIONS" = "💥 Opções de Sobreposição de Controles de Shorts";
+"PAUSE_SHORTS_IN_BACKGROUND" = "Pausar Shorts em segundo plano";
+"PAUSE_SHORTS_IN_BACKGROUND_DESC" = "Não afeta a reprodução de vídeos normais em segundo plano.";
 
 "HIDE_SUPER_THANKS" = "Ocultar o banner 'Comprar Valeu Demais'";
 "HIDE_SUPER_THANKS_DESC" = "Oculta o banner 'Comprar Valeu Demais' nos Shorts.";

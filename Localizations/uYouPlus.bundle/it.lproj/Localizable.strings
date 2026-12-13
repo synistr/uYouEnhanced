@@ -102,6 +102,8 @@
 
 // Shorts controls overlay options
 "SHORTS_CONTROLS_OVERLAY_OPTIONS" = "💥 Opzioni Sovrimpressione (Overlay) Shorts";
+"PAUSE_SHORTS_IN_BACKGROUND" = "Metti in pausa gli Short in background";
+"PAUSE_SHORTS_IN_BACKGROUND_DESC" = "La riproduzione in background dei video normali rimane invariata.";
 
 "HIDE_SUPER_THANKS" = "Nascondi \"Buy Super Thanks\"";
 "HIDE_SUPER_THANKS_DESC" = "Nascondi il banner \"Buy Super Thanks\" dagli Shorts.";
