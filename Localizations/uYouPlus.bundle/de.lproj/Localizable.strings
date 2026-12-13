@@ -22,17 +22,17 @@
 "DARK_THEME" = "Dunkles Design";
 
 "DEFAULT_THEME" = "Standard";
-"DEFAULT_THEME_DESC" = "Standardmäßig dunklerer Modus von YouTube. App-Neustart erforderlich.";
+"DEFAULT_THEME_DESC" = "";
 
-"OLD_DARK_THEME" = "Alter dunkler Modus";
-"OLD_DARK_THEME_DESC" = "Alter dunkler Modus von YouTube (grauer Modus). App-Neustart erforderlich.";
+"OLD_DARK_THEME" = "Helleres Grau";
+"OLD_DARK_THEME_DESC" = "Das alte dunkle Design von YouTube";
 
-"OLED_DARK_THEME" = "OLED-Dunkelmodus (Experimentell)";
+"OLED_DARK_THEME" = "OLED (experimentell)";
 "OLED_DARK_THEME_2" = "OLED-Dunkelmodus";
-"OLED_DARK_THEME_DESC" = "Echter dunkler Modus. Könnte in einigen Fällen nicht richtig funktionieren. App-Neustart erforderlich nachdem Sie diese Option aktiviert/deaktiviert haben.";
+"OLED_DARK_THEME_DESC" = "Dunkles Design in reinem Schwarz";
 
-"OLED_KEYBOARD" = "OLED-Tastatur (Experimentell)";
-"OLED_KEYBOARD_DESC" = "Könnte in manchen Fällen nicht richtig funktionieren. App-Neustart erforderlich!";
+"OLED_KEYBOARD" = "OLED-Tastatur (experimentell)";
+"OLED_KEYBOARD_DESC" = "";
 
 // Video player options
 "VIDEO_PLAYER_OPTIONS" = "⏯️ Video-Player-Optionen";
@@ -128,10 +128,10 @@
 "MSG_CANCEL" = "Abbrechen";
 
 "MSG_CONFIRM" = "Übernehmen";
-"MSG_DONE" = "Done";
+"MSG_DONE" = "Fertig";
 "MSG_CONFIRM_PASTE_SETTINGS" = "Einstellungen aus der Zwischenablage übernehmen?";
-"MSG_NO_SETTINGS_TITLE" = "Nothing to paste";
-"MSG_NO_SETTINGS_DESC" = "No settings were found on the clipboard. Copy your settings first, then paste them.";
+"MSG_NO_SETTINGS_TITLE" = "Nichts zum Einfügen";
+"MSG_NO_SETTINGS_DESC" = "In der Zwischenablage sind keine Einstellungen. Kopiere sie zuerst und füge sie dann ein.";
 
 "DISABLE_HINTS" = "Tipps deaktivieren";
 "DISABLE_HINTS_DESC" = "";
@@ -256,7 +256,7 @@
 "HIDE_CONNECT_BUTTON_DESC" = "Hides the Connect Button under the video player.";
 "HIDE_SHARE_BUTTON" = "Teilen";
 "HIDE_SHARE_BUTTON_DESC" = "Hides the Share Button under the video player.";
-"HIDE_THANKS_BUTTON" = "Thanks";
+"HIDE_THANKS_BUTTON" = "Danke";
 "HIDE_THANKS_BUTTON_DESC" = "Hides the Thanks Button under the video player.";
 "HIDE_SAVE_BUTTON" = "Speichern";
 "HIDE_SAVE_BUTTON_DESC" = "Hides the Save Button under the video player.";

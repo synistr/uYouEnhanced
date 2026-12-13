@@ -197,7 +197,7 @@ https://github.com/PoomSmart/Return-YouTube-Dislikes/tree/main/layout/Library/Ap
 "CLEAR_NOTIFICATIONS" = "Clear Notifications";
 "CLEAR_NOTIFICATIONS_DESC" = "Force clear all app notifications (Recommended when Sideloaded)";
 
-"CUSTOM_DARK_THEME" = "Custom Dark Theme";
+"CUSTOM_DARK_THEME" = "Custom dark theme";
 
 "CUSTOM_DARK_THEME_DESC" = "Choose the background in Appearance → Custom colors.";
 
