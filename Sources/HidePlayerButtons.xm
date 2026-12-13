@@ -192,7 +192,43 @@ static void hideButtonsInActionBarIfNeeded(id collectionView) {
 %end
 %end
 
+// The compact bar groups each action and its icon in a layout node. Remove
+// the whole group before Yoga measures the row so it leaves no empty slot.
+static BOOL shouldHideAction(ASDisplayNode *node) {
+    if (shouldHideForKey(node.accessibilityIdentifier)) return YES;
+    for (ASDisplayNode *child in node.yogaChildren) {
+        if (shouldHideAction(child)) return YES;
+    }
+    return NO;
+}
+
+%group gHideCompactPlayerButtons
+%hook ELMContainerNode
+- (void)controllerDidApplyProperties {
+    %orig;
+    ASDisplayNode *bar = (ASDisplayNode *)self;
+    if (![bar.accessibilityIdentifier isEqualToString:@"id.video.non_scrollable_action_bar"]) return;
+
+    NSArray<ASDisplayNode *> *actions = bar.yogaChildren;
+    NSIndexSet *hidden = [actions indexesOfObjectsPassingTest:^BOOL(ASDisplayNode *action, NSUInteger idx, BOOL *stop) {
+        return shouldHideAction(action);
+    }];
+    if (hidden.count) {
+        NSMutableArray<ASDisplayNode *> *visible = [actions mutableCopy];
+        [visible removeObjectsAtIndexes:hidden];
+        bar.yogaChildren = visible;
+    }
+}
+%end
+%end
+
 %ctor {
     %init(gHidePlayerButtons);
+    Class container = %c(ELMContainerNode);
+    if ([container instancesRespondToSelector:@selector(controllerDidApplyProperties)] &&
+        [container instancesRespondToSelector:@selector(yogaChildren)] &&
+        [container instancesRespondToSelector:@selector(setYogaChildren:)]) {
+        %init(gHideCompactPlayerButtons);
+    }
 }
 
