@@ -156,7 +156,67 @@ extern NSBundle *uYouPlusBundle();
 }
 %end
 
+// The Duo puts the status area along one side. Only tuck search away on
+// the compact display, and keep it reachable without a gesture in VoiceOver.
+static BOOL UYECompactSearch(UIWindow *window) {
+    return window.traitCollection.horizontalSizeClass == UIUserInterfaceSizeClassCompact &&
+        window.safeAreaInsets.left != window.safeAreaInsets.right && !UIAccessibilityIsVoiceOverRunning();
+}
+
+static char UYESearchRevealed;
+
+static void UYELayoutSearch(YTSearchableSettingsViewController *search, UIView *box, BOOL animated) {
+    UIView *container = search.view.superview;
+    BOOL collapsed = UYECompactSearch(container.window) && ![objc_getAssociatedObject(search, &UYESearchRevealed) boolValue]
+        && ![[search valueForKey:@"searching"] boolValue];
+    // YouTube sizes the search box on the first layout pass. Move its
+    // wrapper and the list together, keeping the visible edge below the bar.
+    if (CGRectIsEmpty(box.bounds)) [search.view layoutIfNeeded];
+    CGFloat top = container.safeAreaInsets.top - (collapsed ? CGRectGetHeight(box.bounds) : 0);
+    CGRect frame = UIEdgeInsetsInsetRect(container.bounds, UIEdgeInsetsMake(top, 0, 0, 0));
+    [UIView animateWithDuration:animated && !UIAccessibilityIsReduceMotionEnabled() ? 0.2 : 0 animations:^{
+        box.alpha = collapsed ? 0 : 1;
+        search.view.frame = frame;
+        [search.view layoutIfNeeded];
+    }];
+}
+
 %hook YTSettingsViewController
+- (void)viewDidLayoutSubviews {
+    %orig;
+    @try {
+        if ([[self valueForKey:@"_detailsCategoryID"] integerValue] != uYouPlusSection) return;
+        YTSearchableSettingsViewController *search = [self valueForKey:@"_searchableSettingsViewController"];
+        if (search.viewIfLoaded.superview != self.view) return;
+        UIView *box = [search valueForKey:@"_searchBoxView"];
+        UIViewController *controller = [self valueForKey:@"_collectionViewController"];
+        UIScrollView *list = (UIScrollView *)controller.viewIfLoaded;
+        if (![list isKindOfClass:UIScrollView.class] || box.superview != search.view) return;
+        if (!objc_getAssociatedObject(search, &UYESearchRevealed)) {
+            [list.panGestureRecognizer addTarget:self action:@selector(uye_searchPan:)];
+            objc_setAssociatedObject(search, &UYESearchRevealed, @NO, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        }
+        UYELayoutSearch(search, box, NO);
+    } @catch (NSException *exception) {}
+}
+
+%new
+- (void)uye_searchPan:(UIPanGestureRecognizer *)pan {
+    if (pan.state != UIGestureRecognizerStateChanged || !UYECompactSearch(self.view.window)) return;
+    @try {
+        YTSearchableSettingsViewController *search = [self valueForKey:@"_searchableSettingsViewController"];
+        if ([[search valueForKey:@"searching"] boolValue]) return;
+        UIScrollView *list = (UIScrollView *)pan.view;
+        UIView *box = [search valueForKey:@"_searchBoxView"];
+        CGFloat distance = list.contentOffset.y + list.adjustedContentInset.top;
+        CGFloat threshold = CGRectGetHeight(box.bounds) / 2;
+        BOOL revealed = [objc_getAssociatedObject(search, &UYESearchRevealed) boolValue];
+        if (revealed ? distance < threshold : distance > -threshold) return;
+        objc_setAssociatedObject(search, &UYESearchRevealed, @(!revealed), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        UYELayoutSearch(search, box, YES);
+    } @catch (NSException *exception) {}
+}
+
 - (void)loadWithModel:(id)model fromView:(UIView *)view {
     %orig;
     @try {
