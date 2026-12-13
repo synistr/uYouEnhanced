@@ -38,6 +38,25 @@
 %hook MDXSession
 - (void)adPlaying:(id)ad {}
 %end
+
+%hook YTAdsInnerTubeContextDecorator
+- (void)decorateContext:(id)context {
+    %orig(nil);
+}
+%end
+
+// YouTube 21.43 renamed the class above to ...Impl (the old name is now its protocol)
+%hook YTAdsInnerTubeContextDecoratorImpl
+- (void)decorateContext:(id)context {
+    %orig(nil);
+}
+%end
+
+%hook YTAccountScopedAdsInnerTubeContextDecorator
+- (void)decorateContext:(id)context {
+    %orig(nil);
+}
+%end
 %end
 
 %group uYouAdBlockingWorkaround
@@ -273,6 +292,18 @@ static NSArray *filteredSectionEntries(NSArray *entries) {
         [self removeFromSuperview];
 }
 %end
+// Like filteredArray, but also unwraps YTISectionListSupportedRenderers, as passed to the insert methods
+static NSArray *filteredSections(NSArray *sections) {
+    if (![sections isKindOfClass:[NSArray class]]) return sections;
+    NSMutableArray *kept = [NSMutableArray array];
+    for (id renderer in sections) {
+        id section = renderer;
+        if ([renderer isKindOfClass:%c(YTISectionListSupportedRenderers)] && ((YTISectionListSupportedRenderers *)renderer).itemSectionRenderer)
+            section = ((YTISectionListSupportedRenderers *)renderer).itemSectionRenderer;
+        if (filteredArray(@[section]).count) [kept addObject:renderer];
+    }
+    return kept;
+}
 %hook YTInnerTubeCollectionViewController
 - (void)displaySectionsWithReloadingSectionControllerByRenderer:(id)renderer {
     NSMutableArray *sectionRenderers = [self valueForKey:@"_sectionRenderers"];
@@ -283,6 +314,48 @@ static NSArray *filteredSectionEntries(NSArray *entries) {
     %orig(
         filteredArray(array)
     );
+}
+// YouTube 21.x also inserts and replaces sections after the feed has loaded (e.g. home feed ad slots)
+- (BOOL)insertSections:(NSArray *)sections byPosition:(int)position error:(id *)error {
+    NSArray *kept = filteredSections(sections);
+    if (sections.count && !kept.count) return YES;
+    return %orig(kept, position, error);
+}
+- (BOOL)insertSections:(NSArray *)sections byRelativePositionInSectionList:(id)list error:(id *)error {
+    NSArray *kept = filteredSections(sections);
+    if (sections.count && !kept.count) return YES;
+    return %orig(kept, list, error);
+}
+- (void)insertBelowVisibleSection:(id)section {
+    if (section && !filteredSections(@[section]).count) return;
+    %orig;
+}
+- (void)replaceSectionController:(id)controller withItemSectionRenderer:(id)renderer {
+    if (renderer && !filteredSections(@[renderer]).count) return;
+    %orig;
+}
+%end
+// Catch-all for ad elements arriving through any other path - @dayanch96 (YTLite)
+%hook YTIElementRenderer
+- (NSData *)elementData {
+    if (self.hasCompatibilityOptions && self.compatibilityOptions.hasAdLoggingData) return nil;
+    return %orig;
+}
+%end
+%hook YTSectionListViewController
+- (void)loadWithModel:(YTISectionListRenderer *)model {
+    if ([model respondsToSelector:@selector(contentsArray)]) {
+        NSMutableArray *contentsArray = model.contentsArray;
+        [contentsArray removeObjectsAtIndexes:[contentsArray indexesOfObjectsPassingTest:^BOOL(YTISectionListSupportedRenderers *renderers, NSUInteger idx, BOOL *stop) {
+            id firstObject = renderers.itemSectionRenderer.contentsArray.firstObject;
+            @try {
+                for (NSString *key in @[@"hasPromotedVideoRenderer", @"hasCompactPromotedVideoRenderer", @"hasPromotedVideoInlineMutedRenderer"])
+                    if ([[firstObject valueForKey:key] boolValue]) return YES;
+            } @catch (NSException *e) {}
+            return NO;
+        }]];
+    }
+    %orig;
 }
 %end
 %end
