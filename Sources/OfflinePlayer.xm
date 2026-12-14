@@ -41,7 +41,7 @@
     UIEdgeInsets insets = %orig;
     UIView *host = self.viewIfLoaded;
     if (host && [self.popupContentViewController isKindOfClass:%c(PlayerVC)]) {
-        insets.bottom = MAX(insets.bottom, CGRectGetMaxY(host.bounds) - UYBottomEdge(host));
+        insets.bottom = MAX(insets.bottom, UYOfflineInsets(host).bottom);
     }
     return insets;
 }
@@ -52,8 +52,15 @@
     CGRect frame = %orig;
     UIView *container = self.containerController.viewIfLoaded;
     if (container && [self.currentContentController isKindOfClass:%c(PlayerVC)]) {
-        CGFloat edge = UYBottomEdge(container);
-        frame.origin.y = MIN(frame.origin.y, edge - frame.size.height);
+        UIEdgeInsets safe = UYOfflineInsets(container);
+        CGRect bounds = container.bounds;
+        CGFloat left = MAX(CGRectGetMinX(frame), CGRectGetMinX(bounds) + safe.left);
+        CGFloat right = MIN(CGRectGetMaxX(frame), CGRectGetMaxX(bounds) - safe.right);
+        if (right - left > 20) {
+            frame.origin.x = left;
+            frame.size.width = right - left;
+        }
+        frame.origin.y = MIN(frame.origin.y, CGRectGetMaxY(bounds) - safe.bottom - frame.size.height);
         frame = CGRectInset(frame, MAX(10, (frame.size.width - 690)/2), 0);
     }
     return frame;
@@ -90,7 +97,7 @@
 
 @interface UYPlayerLayout : NSObject
 @property (nonatomic) CGSize size;
-@property (nonatomic) CGFloat bottom;
+@property (nonatomic) UIEdgeInsets insets;
 @property (nonatomic) BOOL dirty;
 @property (nonatomic) UIImageView *cover;
 @property (nonatomic) UILabel *title, *artist, *position;
@@ -166,18 +173,18 @@
     UIView *root = p.view;
     UIViewController *host = [p valueForKey:@"popupPresentationContainerViewController"];
     UIView *container = host.viewIfLoaded;
-    UIEdgeInsets safe = root.window.safeAreaInsets;
+    UIEdgeInsets safe = container ? UYOfflineInsets(container) : root.window.safeAreaInsets;
     CGFloat w = root.bounds.size.width, h = root.bounds.size.height;
-    CGFloat bottom = MIN(h - safe.bottom, container ? UYBottomEdge(container) : h);
+    CGFloat bottom = h - safe.bottom;
     CGFloat top = safe.top + 44;
     CGFloat height = bottom - top;
     if (w < 240 || height < 180) return;
     UIImageView *art = [p.artworkImageView valueForKey:@"imageView"];
-    if (!_dirty && CGSizeEqualToSize(_size, root.bounds.size) && _bottom == bottom &&
+    if (!_dirty && CGSizeEqualToSize(_size, root.bounds.size) && UIEdgeInsetsEqualToEdgeInsets(_insets, safe) &&
         art.image == _lastImage && _cover.hidden == p.isShowingLyricsView) return;
     _dirty = NO;
     _size = root.bounds.size;
-    _bottom = bottom;
+    _insets = safe;
     BOOL landscape = w > h && w > 530;
     BOOL tight = height < 490;
     CGFloat margin = w < 360 ? 16 : 22;
@@ -297,6 +304,16 @@ static void UYRefreshPlayer(PlayerVC *player) {
 }
 
 %hook PlayerVC
+// LNPopup retains the collapsed player. Opening it on another display
+// can change the available sides without changing the view's size.
+- (void)viewWillAppear:(BOOL)animated {
+    %orig;
+    [self.viewIfLoaded setNeedsLayout];
+}
+- (void)viewSafeAreaInsetsDidChange {
+    %orig;
+    [self.viewIfLoaded setNeedsLayout];
+}
 - (void)_setPopupItemButtonsWithTraitCollection:(UITraitCollection *)traits {
     %orig;
     UYStyleTransport(self);

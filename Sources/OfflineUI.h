@@ -61,19 +61,42 @@ static inline CGRect UYFrame(UIView *parent, CGFloat x, CGFloat y, CGFloat w, CG
 - (NSString *)currentPlayingPath;
 @end
 
-// The pivot is a sibling of the navigation controller. LNPopup normally
-// docks to its hidden toolbar, which only accounts for the home indicator.
-static inline CGFloat UYBottomEdge(UIView *container) {
-    CGFloat bottom = CGRectGetMaxY(container.bounds) - container.safeAreaInsets.bottom;
+// The pivot is a sibling of the navigation controller. On the outer
+// display it can be a vertical strip confined to the lower left or right.
+// Reserve only its own edge, without counting an existing safe inset twice.
+static inline UIEdgeInsets UYOfflineInsets(UIView *container) {
+    UIEdgeInsets insets = container.safeAreaInsets;
+    CGRect bounds = container.bounds;
     for (UIView *sibling in container.superview.subviews) {
         if (sibling.hidden || sibling.alpha < .01 ||
             !([sibling isKindOfClass:NSClassFromString(@"YTFloatingPivotBarView")] ||
               [sibling isKindOfClass:NSClassFromString(@"YTPivotBarView")])) continue;
         CGRect bar = [sibling convertRect:sibling.bounds toView:container];
-        if (CGRectIntersectsRect(container.bounds, bar) && CGRectGetMinY(bar) > CGRectGetMidY(container.bounds))
-            bottom = MIN(bottom, CGRectGetMinY(bar) - 8);
+        if (CGRectIsEmpty(bar) || !CGRectIntersectsRect(bounds, bar)) continue;
+        if (bar.size.height > bar.size.width) {
+            if (CGRectGetMaxX(bar) <= CGRectGetMidX(bounds))
+                insets.left = MAX(insets.left, CGRectGetMaxX(bar) - CGRectGetMinX(bounds) + 8);
+            else if (CGRectGetMinX(bar) >= CGRectGetMidX(bounds))
+                insets.right = MAX(insets.right, CGRectGetMaxX(bounds) - CGRectGetMinX(bar) + 8);
+        } else if (CGRectGetMinY(bar) > CGRectGetMidY(bounds)) {
+            insets.bottom = MAX(insets.bottom, CGRectGetMaxY(bounds) - CGRectGetMinY(bar) + 8);
+        }
     }
-    return bottom;
+    return insets;
+}
+
+// Full-width pages move during a swipe. Use their resting margins rather
+// than the transient offset. A narrower child may already exclude the bar.
+static inline UIEdgeInsets UYPageInsets(UIView *view, UIView *host) {
+    UIEdgeInsets insets = view.safeAreaInsets;
+    if (!host) return insets;
+    UIEdgeInsets dock = UYOfflineInsets(host);
+    insets.bottom = dock.bottom;
+    if (fabs(host.bounds.size.width - view.bounds.size.width) < 1) {
+        insets.left = MAX(insets.left, dock.left);
+        insets.right = MAX(insets.right, dock.right);
+    }
+    return insets;
 }
 
 // Resolve the original menu lazily so reused cells always target the current item.

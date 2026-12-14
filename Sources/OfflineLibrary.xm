@@ -47,11 +47,18 @@ static void UYFilterLayout(DownloadsPagerVC *p) {
     if (!width || labels.count != 5 || p.tagTitles.count != 5) return;
     NSArray *names = @[@"Queue", @"All", @"Audio", @"Videos", @"Shorts"];
     UIFont *font = [UIFont systemFontOfSize:14 weight:UIFontWeightSemibold];
-    CGFloat gap = 7, margin = 16 + MAX(p.view.safeAreaInsets.left,p.view.safeAreaInsets.right), natural = 0;
+    UIEdgeInsets safe = UYPageInsets(tabs, p.navigationController.viewIfLoaded);
+    CGFloat available = width - safe.left - safe.right;
+    if (available <= 0) return;
+    // The chip frames below include the side margins. UIKit must not
+    // scroll that same margin away when the selected page changes.
+    if (tabs.contentInsetAdjustmentBehavior != UIScrollViewContentInsetAdjustmentNever)
+        tabs.contentInsetAdjustmentBehavior = UIScrollViewContentInsetAdjustmentNever;
+    CGFloat gap = 7, margin = 16, natural = 0;
     for (NSString *name in names)
         natural += ceil([UYText(name) sizeWithAttributes:@{NSFontAttributeName:font}].width);
-    CGFloat pad = MIN(30, MAX(16, floor((width-2*margin-4*gap-natural)/5)));
-    CGFloat total = MAX(width, natural + 5*pad + 4*gap + 2*margin);
+    CGFloat pad = MIN(30, MAX(16, floor((available-2*margin-4*gap-natural)/5)));
+    CGFloat total = MAX(available, natural + 5*pad + 4*gap + 2*margin);
     CGFloat x = margin;
     BOOL rtl = tabs.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
     p.indicatorView.hidden = YES;
@@ -79,7 +86,7 @@ static void UYFilterLayout(DownloadsPagerVC *p) {
         label.textAlignment = NSTextAlignmentCenter;
         label.textColor = active ? UIColor.systemBackgroundColor : UIColor.labelColor;
         label.backgroundColor = active ? UIColor.clearColor : UIColor.tertiarySystemFillColor;
-        label.frame = CGRectMake(rtl ? total-x-size : x, 5, size, 33);
+        label.frame = CGRectMake(safe.left + (rtl ? total-x-size : x), 5, size, 33);
         UYRound(label, 11);
         if (active) {
             if (animate) {
@@ -92,10 +99,10 @@ static void UYFilterLayout(DownloadsPagerVC *p) {
         x += size + gap;
     }
     tabs.showsHorizontalScrollIndicator = NO;
-    tabs.contentSize = CGSizeMake(total, tabs.bounds.size.height);
+    tabs.contentSize = CGSizeMake(total + safe.left + safe.right, tabs.bounds.size.height);
     if (!tabs.tracking && !tabs.decelerating && p.currentPageIndex < labels.count) {
         CGRect active = labels[p.currentPageIndex].frame;
-        CGFloat offset = MIN(total-width, MAX(0, CGRectGetMidX(active)-width/2));
+        CGFloat offset = MIN(total-available, MAX(0, CGRectGetMidX(active)-safe.left-available/2));
         if (fabs(tabs.contentOffset.x-offset) > .5) [tabs setContentOffset:CGPointMake(offset,0) animated:animate];
     }
 }
@@ -197,9 +204,11 @@ static UIAction *UYHeaderAction(UIButton *button, NSString *name, NSString *icon
 - (void)layoutInPager:(DownloadsPagerVC *)pager {
     UIView *bar = pager.defaultTabButtons;
     CGFloat w = bar.bounds.size.width, h = bar.bounds.size.height;
-    CGFloat inset = MAX(bar.safeAreaInsets.left,bar.safeAreaInsets.right);
-    CGFloat x = w-6-inset-4*44;
-    _title.frame = UYFrame(bar, inset+16, 0, x-inset-18, h);
+    UIEdgeInsets safe = UYPageInsets(bar, pager.navigationController.viewIfLoaded);
+    BOOL rtl = bar.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
+    CGFloat leading = rtl ? safe.right : safe.left, trailing = rtl ? safe.left : safe.right;
+    CGFloat x = w-trailing-6-4*44;
+    _title.frame = UYFrame(bar, leading+16, 0, x-leading-18, h);
     NSInteger count = 0;
     if (pager.currentPageIndex < pager.viewControllers.count) {
         UIViewController *page = pager.viewControllers[pager.currentPageIndex];
@@ -211,10 +220,10 @@ static UIAction *UYHeaderAction(UIButton *button, NSString *name, NSString *icon
     if (![_count.text isEqual:@(count).stringValue]) UYFade(_count);
     _count.text = @(count).stringValue;
     UIView *editing = pager.editingTabButtons;
-    _editingTitle.frame = CGRectInset(editing.bounds, inset+50, 0);
-    _cancel.frame = UYFrame(editing, inset+6, (h-44)/2, 44, 44);
-    _selection.frame = UYFrame(editing, w-inset-50, (h-44)/2, 44, 44);
-    CGFloat start = inset+24+ceil(_title.intrinsicContentSize.width);
+    _editingTitle.frame = UYFrame(editing, leading+50, 0, w-leading-trailing-100, h);
+    _cancel.frame = UYFrame(editing, leading+6, (h-44)/2, 44, 44);
+    _selection.frame = UYFrame(editing, w-trailing-50, (h-44)/2, 44, 44);
+    CGFloat start = leading+24+ceil(_title.intrinsicContentSize.width);
     CGFloat length = MAX(23,ceil(_count.intrinsicContentSize.width)+12);
     _count.hidden = !count || start+length > x;
     _count.frame = UYFrame(bar,start,(h-23)/2+1,length,23);
@@ -226,7 +235,26 @@ static UIAction *UYHeaderAction(UIButton *button, NSString *name, NSString *icon
 }
 @end
 
+// uYou presents search over the entire window. Add just the part of the
+// side menu that isn't already reserved by the window's safe area.
+static void UYLayoutSearch(DownloadsPagerVC *pager) {
+    UISearchController *search = (UISearchController *)pager.presentedViewController;
+    UIView *host = pager.navigationController.viewIfLoaded;
+    if (![search isKindOfClass:UISearchController.class] || search.searchResultsUpdater != (id)pager || !host.window) return;
+    UIEdgeInsets safe = UYOfflineInsets(host);
+    UIEdgeInsets window = host.window.safeAreaInsets;
+    UIEdgeInsets extra = search.additionalSafeAreaInsets;
+    extra.left = MAX(0, safe.left - window.left);
+    extra.right = MAX(0, safe.right - window.right);
+    if (!UIEdgeInsetsEqualToEdgeInsets(extra, search.additionalSafeAreaInsets))
+        search.additionalSafeAreaInsets = extra;
+}
+
 %hook DownloadsPagerVC
+- (void)showSearch {
+    %orig;
+    UYLayoutSearch(self);
+}
 - (void)viewDidLayoutSubviews {
     %orig;
     UYHeader *header = objc_getAssociatedObject(self, @selector(defaultTabButtons));
@@ -236,6 +264,7 @@ static UIAction *UYHeaderAction(UIButton *button, NSString *name, NSString *icon
     }
     [header layoutInPager:self];
     UYFilterLayout(self);
+    UYLayoutSearch(self);
 }
 - (void)viewPager:(id)pager didChangeTabToIndex:(NSUInteger)index fromTabIndex:(NSUInteger)old {
     %orig;
@@ -521,9 +550,10 @@ static void UYLibraryPage(UITableView *table, BOOL downloading) {
     // each rotation. Measure the actual occlusion in this table instead.
     UIViewController *page = (UIViewController *)table.delegate;
     UIView *host = page.navigationController.viewIfLoaded;
+    UIEdgeInsets safe = UYPageInsets(root, host);
     CGFloat bottom = 0;
     if (host.window && table.window) {
-        CGFloat edge = UYBottomEdge(host);
+        CGFloat edge = CGRectGetMaxY(host.bounds) - safe.bottom;
         for (UIView *view in host.subviews) {
             if (![view isKindOfClass:NSClassFromString(@"LNPopupBar")] || view.hidden) continue;
             // bounds.height goes to zero during expansion. sizeThatFits:
@@ -534,11 +564,17 @@ static void UYLibraryPage(UITableView *table, BOOL downloading) {
         bottom = MAX(0,end-edge+6);
         if (table.contentInsetAdjustmentBehavior != UIScrollViewContentInsetAdjustmentNever)
             table.contentInsetAdjustmentBehavior = UIScrollViewContentInsetAdjustmentNever;
+        BOOL rtl = root.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
         for (NSLayoutConstraint *c in root.constraints) {
-            if (c.firstItem != table || c.firstAttribute != NSLayoutAttributeBottom ||
-                c.secondItem != root || c.secondAttribute != NSLayoutAttributeBottom) continue;
-            if (fabs(c.constant+bottom) > .5) c.constant = -bottom;
-            break;
+            if (c.firstItem != table || c.secondItem != root || c.firstAttribute != c.secondAttribute) continue;
+            CGFloat value;
+            switch (c.firstAttribute) {
+                case NSLayoutAttributeBottom: value = -bottom; break;
+                case NSLayoutAttributeLeading: value = rtl ? safe.right : safe.left; break;
+                case NSLayoutAttributeTrailing: value = -(rtl ? safe.left : safe.right); break;
+                default: continue;
+            }
+            if (fabs(c.constant-value) > .5) c.constant = value;
         }
     }
     BOOL empty = table.hidden || !table.numberOfSections ||
@@ -570,8 +606,8 @@ static void UYLibraryPage(UITableView *table, BOOL downloading) {
         title.text = UYText(downloading ? @"No active downloads" : (filtered ? @"No results" : @"No downloads yet"));
     }
     placeholder.hidden = !empty;
-    placeholder.frame = CGRectMake(0,MAX(0,(root.bounds.size.height-bottom-86)/2),
-                                   root.bounds.size.width,86);
+    placeholder.frame = CGRectMake(safe.left, MAX(0,(root.bounds.size.height-bottom-86)/2),
+                                   MAX(0,root.bounds.size.width-safe.left-safe.right), 86);
 }
 
 %hook DownloadedVC
