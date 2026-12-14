@@ -30,6 +30,27 @@
 @property (nonatomic, readonly) UIViewController *popupContentViewController;
 @end
 
+@interface YTAppView : UIView
+@property (nonatomic, readonly) UIView *pivotBarView;
+@end
+
+// Scrolling can restore the player while the floating tabs are still off
+// screen. Bringing the tabs back doesn't resize their sibling, so LNPopup
+// otherwise keeps the closed frame it calculated without the tabs.
+%hook YTAppView
+- (void)showPivotBar {
+    %orig;
+    for (UIView *host in self.subviews) {
+        YTScrollableNavigationController *nav = (id)host.nextResponder;
+        if ([nav isKindOfClass:%c(YTScrollableNavigationController)] &&
+            [nav respondsToSelector:@selector(popupContentViewController)] &&
+            [nav.popupContentViewController isKindOfClass:%c(PlayerVC)]) {
+            [host setNeedsLayout];
+        }
+    }
+}
+%end
+
 %hook YTScrollableNavigationController
 // LNPopup normally fills the home-indicator area with another material.
 // Our bar floats above the pivot, so let the page show through underneath.
@@ -67,13 +88,47 @@
 }
 %end
 
+// YouTube supplies the glass or blur and any page/theme tint. The
+// floating bar keeps its effect view private, directly behind its items.
+static void UYMatchPivotMaterial(UIVisualEffectView *material, UIView *host) {
+    YTAppView *app = (id)host.superview;
+    UIView *pivot = [app respondsToSelector:@selector(pivotBarView)] ? app.pivotBarView : nil;
+    UIVisualEffectView *source = nil;
+    for (UIView *view in pivot.subviews) {
+        if ([view isKindOfClass:UIVisualEffectView.class] && !view.hidden) {
+            source = (UIVisualEffectView *)view;
+            break;
+        }
+    }
+    UIVisualEffect *effect = source.effect, *current = material.effect;
+    if (effect != current && ![effect isEqual:current]) material.effect = effect;
+    material.overrideUserInterfaceStyle = source.overrideUserInterfaceStyle;
+    material.contentView.backgroundColor = source.contentView.backgroundColor;
+    UIColor *fill = source.backgroundColor ?: pivot.backgroundColor;
+    material.backgroundColor = fill ?: (effect ? nil : UIColor.secondarySystemBackgroundColor);
+}
+
 %hook LNPopupBar
+// UIKit can temporarily remove the toolbar's button views on a theme
+// change. Keep the last measured space until the buttons are laid out.
+- (void)_updateTitleInsetsForProminentBar:(UIEdgeInsets *)insets {
+    %orig;
+    if (!insets || ![self._barDelegate.currentContentController isKindOfClass:%c(PlayerVC)]) return;
+    BOOL rtl = self.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
+    CGFloat *trailing = rtl ? &insets->left : &insets->right;
+    NSNumber *last = objc_getAssociatedObject(self, _cmd);
+    if (*trailing <= 0) *trailing = last.doubleValue;
+    else if (*trailing != last.doubleValue)
+        objc_setAssociatedObject(self, _cmd, @(*trailing), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+}
 - (void)layoutSubviews {
     %orig;
     if (![self._barDelegate.currentContentController isKindOfClass:%c(PlayerVC)]) return;
     if (![self.tintColor isEqual:UIColor.labelColor]) self.tintColor = UIColor.labelColor;
-    if (!objc_getAssociatedObject(self, @selector(progressViewStyle))) {
-        objc_setAssociatedObject(self, @selector(progressViewStyle), @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    UIVisualEffectView *material = objc_getAssociatedObject(self, @selector(progressViewStyle));
+    if (!material) {
+        material = [[UIVisualEffectView alloc] initWithEffect:nil];
+        objc_setAssociatedObject(self, @selector(progressViewStyle), material, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         self.progressViewStyle = 2;
         self.titleTextAttributes = @{NSFontAttributeName: [UIFont systemFontOfSize:15 weight:UIFontWeightSemibold],
                                      NSForegroundColorAttributeName: UIColor.labelColor};
@@ -81,17 +136,16 @@
                                         NSForegroundColorAttributeName: UIColor.secondaryLabelColor};
         self.progressView.progressTintColor = UYAccent();
         self.progressView.trackTintColor = UIColor.tertiarySystemFillColor;
-        UIView *background = [[UIView alloc] initWithFrame:self.bounds];
-        background.backgroundColor = [UIColor colorWithDynamicProvider:^UIColor *(UITraitCollection *t) {
-            return [UIColor colorWithWhite:t.userInterfaceStyle == UIUserInterfaceStyleDark ? .155 : .945 alpha:1];
-        }];
-        background.userInteractionEnabled = NO;
-        background.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
-        [self insertSubview:background atIndex:0];
-        UYRound(self, 20);
+        material.userInteractionEnabled = NO;
+        [self insertSubview:material atIndex:0];
         self.imageView.contentMode = UIViewContentModeScaleAspectFill;
-        UYRound(self.imageView, 9);
+        UYRound(self.imageView, 20);
     }
+    material.frame = self.bounds;
+    CGFloat radius = CGRectGetHeight(self.bounds) / 2;
+    UYRound(self, radius);
+    UYRound(material, radius);
+    UYMatchPivotMaterial(material, self.superview);
 }
 %end
 
