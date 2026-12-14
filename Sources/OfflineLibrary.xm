@@ -289,7 +289,7 @@ static void UYLayoutSearch(DownloadsPagerVC *pager) {
 
 // The thumbnail and text are passive. The original options and playback
 // buttons remain in the cell with their original targets, tags and menus.
-@interface UYMediaSummary : UIView
+@interface UYMediaSummary : UIView <UIContextMenuInteractionDelegate>
 @property (nonatomic) UIImageView *art;
 @property (nonatomic) UILabel *title, *byline, *detail, *date, *duration;
 @property (nonatomic) UIView *separator, *pressFeedback;
@@ -326,7 +326,7 @@ static void UYLayoutSearch(DownloadsPagerVC *pager) {
     for (UIView *v in @[_art,_title,_byline,_detail,_date,_duration,_play,_separator]) [self addSubview:v];
     return self;
 }
-- (void)installPressFeedback:(DownloadedCell *)cell {
+- (void)installInteractions:(DownloadedCell *)cell {
     if (_download == cell) return;
     _download = cell;
     _pressFeedback = [UIView new];
@@ -341,6 +341,35 @@ static void UYLayoutSearch(DownloadsPagerVC *pager) {
         [button addTarget:self action:@selector(releasePress) forControlEvents:UIControlEventTouchUpInside |
             UIControlEventTouchUpOutside | UIControlEventTouchCancel | UIControlEventTouchDragExit];
     }
+    // The full-row playback button consumes the table's long press. Its
+    // built-in button menu hides the row while showing just the actions.
+    [cell.mainView addInteraction:[[UIContextMenuInteraction alloc] initWithDelegate:self]];
+}
+- (UIContextMenuConfiguration *)contextMenuInteraction:(UIContextMenuInteraction *)interaction
+                       configurationForMenuAtLocation:(CGPoint)location {
+    DownloadedCell *cell = _download;
+    if (!cell.window || cell.editing || cell.tableView.editing ||
+        CGRectContainsPoint(cell.optionsButton.frame, location) ||
+        CGRectContainsPoint(cell.playButton.frame, location)) return nil;
+    UIContextMenuConfiguration *menu = UYRowMenu(cell.optionsButton);
+    if (@available(iOS 16.0, *)) menu.preferredMenuElementOrder = UIContextMenuConfigurationElementOrderFixed;
+    return menu;
+}
+- (UITargetedPreview *)rowPreview {
+    UIView *row = _download.mainView;
+    if (!row.window) return nil;
+    UIPreviewParameters *parameters = [UIPreviewParameters new];
+    parameters.backgroundColor = UIColor.secondarySystemBackgroundColor;
+    parameters.visiblePath = [UIBezierPath bezierPathWithRoundedRect:CGRectInset(row.bounds, -8, 4) cornerRadius:16];
+    return [[UITargetedPreview alloc] initWithView:row parameters:parameters];
+}
+- (UITargetedPreview *)contextMenuInteraction:(UIContextMenuInteraction *)interaction
+               previewForHighlightingMenuWithConfiguration:(UIContextMenuConfiguration *)configuration {
+    return [self rowPreview];
+}
+- (UITargetedPreview *)contextMenuInteraction:(UIContextMenuInteraction *)interaction
+               previewForDismissingMenuWithConfiguration:(UIContextMenuConfiguration *)configuration {
+    return [self rowPreview];
 }
 - (void)press {
     DownloadedCell *cell = _download;
@@ -384,7 +413,9 @@ static void UYLayoutSearch(DownloadsPagerVC *pager) {
     _detail.frame = UYFrame(self, x, top+titleHeight+23, textWidth, 16);
     _date.frame = UYFrame(self, x, top+titleHeight+41, textWidth, 15);
     _separator.frame = CGRectMake(0,h-1/UIScreen.mainScreen.scale,w,1/UIScreen.mainScreen.scale);
-    _separator.hidden = queue;
+    UITableView *table = _download.tableView;
+    NSIndexPath *path = [table indexPathForCell:_download];
+    _separator.hidden = !path || path.row + 1 >= [table numberOfRowsInSection:path.section];
 }
 @end
 
@@ -435,7 +466,7 @@ static NSString *UYDate(NSString *timestamp, NSString *fallback) {
     %orig;
     if (!self.mainView || !self.optionsButton || !self.playButton || !self.videoPlayButton) return;
     UYMediaSummary *summary = UYSummary(self,self.mainView,@[self.optionsButton,self.playButton,self.videoPlayButton]);
-    [summary installPressFeedback:self];
+    [summary installInteractions:self];
     summary.frame = self.mainView.bounds;
     summary.title.text = self.name.text;
     summary.byline.text = self.channel.text;
@@ -454,12 +485,8 @@ static NSString *UYDate(NSString *timestamp, NSString *fallback) {
     self.optionsButton.frame = UYFrame(summary,w-39,0,44,44);
     UYButton(self.optionsButton, @"ellipsis", 17, UIColor.secondaryLabelColor, @"More");
     UYInstallMenu(self.optionsButton, @selector(cellOptionsButton:));
-    // A tap still plays the item. Hold for the same menu as the ellipsis.
-    // Keep uYou’s multi-select gesture on two fingers and in the header.
+    // Keep uYou's two-finger selection gesture and the header action.
     if (self.optionsButton.menu) {
-        UIMenu *menu = self.editing ? nil : self.optionsButton.menu;
-        if (self.mainView.menu != menu) self.mainView.menu = menu;
-        if (@available(iOS 16.0, *)) self.mainView.preferredMenuElementOrder = UIContextMenuConfigurationElementOrderFixed;
         for (UIGestureRecognizer *gesture in self.gestureRecognizers)
             if ([gesture isMemberOfClass:UILongPressGestureRecognizer.class] &&
                 ((UILongPressGestureRecognizer *)gesture).numberOfTouchesRequired == 1)
@@ -665,12 +692,6 @@ static void UYLibraryPage(UITableView *table, BOOL downloading) {
 }
 
 %hook DownloadedVC
-%new
-- (UIContextMenuConfiguration *)tableView:(UITableView *)table contextMenuConfigurationForRowAtIndexPath:(NSIndexPath *)path point:(CGPoint)point {
-    DownloadedCell *cell = (DownloadedCell *)[table cellForRowAtIndexPath:path];
-    if (table.editing || ![cell isKindOfClass:%c(DownloadedCell)]) return nil;
-    return UYRowMenu(cell.optionsButton);
-}
 - (void)viewDidLayoutSubviews {
     %orig;
     UYLibraryPage(self.tableView, NO);
