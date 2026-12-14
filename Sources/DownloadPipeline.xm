@@ -3,24 +3,11 @@
 #import <objc/runtime.h>
 #import "DownloadPipeline.h"
 #import "UYTFileSize.h"
+#import "UYTRangeDownload.h"
 #import <UIKit/UIKit.h>
 
 @interface DownloadsManager : NSObject
 + (instancetype)sharedInstance;
-@end
-
-@interface AFHTTPSessionManager : NSObject
-- (NSURLSessionDownloadTask *)downloadTaskWithRequest:(NSURLRequest *)request
-                                             progress:(void (^)(NSProgress *progress))progressPtr
-                                          destination:(NSURL *(^)(NSURL *targetPath, NSURLResponse *response))destination
-                                    completionHandler:(void (^)(NSURLResponse *response, NSURL *filePath, NSError *error))completionHandler;
-@end
-
-@interface DownloadItem : NSObject
-@property (nonatomic, strong) NSString *videoID;
-@property (nonatomic, strong) NSString *filePath;
-@property (nonatomic, strong) NSString *cachedPath;
-- (void)setRemoteURL:(NSURL *)url;
 @end
 
 static NSString * const UYTInnertubeURL = @"https://www.youtube.com/youtubei/v1/player?key=AIzaSyB-63vPrdThhKuerbB2N_l7Kwwcxj6yUAc";
@@ -1250,6 +1237,26 @@ didFinishDownloadingToURL:(NSURL *)location {
 }
 %end
 
+// uYou supplies the progress, destination and completion blocks synchronously
+// in createDownloadTask. Only wrap that call, never other AFNetworking users.
+static __thread __unsafe_unretained DownloadItem *UYTCreatingItem;
+
+%hook AFURLSessionManager
+- (NSURLSessionDownloadTask *)downloadTaskWithRequest:(NSURLRequest *)request
+                                            progress:(UYTDownloadProgress)progress
+                                         destination:(UYTDownloadDestination)destination
+                                   completionHandler:(UYTDownloadCompletion)completion {
+    DownloadItem *item = UYTCreatingItem;
+    if (item) {
+        UYTCreatingItem = nil;
+        NSURLSessionDownloadTask *task = [UYTRangeDownload taskForItem:item manager:self request:request
+                                                             progress:progress destination:destination completion:completion];
+        if (task) return task;
+    }
+    return %orig;
+}
+%end
+
 %hook DownloadItem
 
 // uYou makes TWO DownloadItems per video download (…_Audio and …_Video) sharing
@@ -1378,7 +1385,13 @@ static void *UYTDownloadItemAudioLegKey = &UYTDownloadItemAudioLegKey;
                      [self valueForKey:@"filePath"], [self valueForKey:@"cachedPath"]);
     } @catch (NSException *e) {}
 
-    %orig;
+    DownloadItem *previous = UYTCreatingItem;
+    UYTCreatingItem = self;
+    @try {
+        %orig;
+    } @finally {
+        UYTCreatingItem = previous;
+    }
 
     @try {
         id task = nil;
@@ -1389,6 +1402,15 @@ static void *UYTDownloadItemAudioLegKey = &UYTDownloadItemAudioLegKey;
     } @catch (NSException *e) {}
 }
 
+- (void)cancelDownloadTask {
+    if (![UYTRangeDownload cancelItem:self]) %orig;
+}
+
+- (void)resumeDownloadTask {
+    [UYTRangeDownload prepareToResumeItem:self];
+    %orig;
+}
+
 static void *UYTProgressLogKey = &UYTProgressLogKey;
 
 - (void)updateProgress {
@@ -1396,7 +1418,7 @@ static void *UYTProgressLogKey = &UYTProgressLogKey;
     @try {
         id prog = [self valueForKey:@"progress"];
         double pv = [prog respondsToSelector:@selector(doubleValue)] ? [prog doubleValue] : -1.0;
-        BOOL edge = pv < 0.001 || pv > 0.999;
+        BOOL edge = pv >= 100.0; // uYou reports a percentage.
         NSTimeInterval now = CFAbsoluteTimeGetCurrent();
         NSNumber *last = objc_getAssociatedObject(self, UYTProgressLogKey);
         if (last && !edge && (now - last.doubleValue) < 2.0) return;
