@@ -10,6 +10,7 @@
 @end
 
 @interface DownloadedCell : UITableViewCell
+@property (nonatomic, readonly) UITableView *tableView;
 @property (nonatomic, readonly) UIButton *mainView, *playButton, *videoPlayButton, *optionsButton;
 @property (nonatomic, readonly) UILabel *name, *channel, *durationAndSize, *type, *date;
 @property (nonatomic, readonly) UIImageView *albumImage;
@@ -291,7 +292,8 @@ static void UYLayoutSearch(DownloadsPagerVC *pager) {
 @interface UYMediaSummary : UIView
 @property (nonatomic) UIImageView *art;
 @property (nonatomic) UILabel *title, *byline, *detail, *date, *duration;
-@property (nonatomic) UIView *separator;
+@property (nonatomic) UIView *separator, *pressFeedback;
+@property (nonatomic, weak) DownloadedCell *download;
 @property (nonatomic) UIImageView *play;
 @end
 
@@ -323,6 +325,42 @@ static void UYLayoutSearch(DownloadsPagerVC *pager) {
     _separator.backgroundColor = UIColor.separatorColor;
     for (UIView *v in @[_art,_title,_byline,_detail,_date,_duration,_play,_separator]) [self addSubview:v];
     return self;
+}
+- (void)installPressFeedback:(DownloadedCell *)cell {
+    if (_download == cell) return;
+    _download = cell;
+    _pressFeedback = [UIView new];
+    _pressFeedback.userInteractionEnabled = NO;
+    _pressFeedback.backgroundColor = UIColor.secondarySystemFillColor;
+    _pressFeedback.alpha = 0;
+    UYRound(_pressFeedback, 16);
+    // Both playback targets share a highlight. Leave the menu, audio
+    // control and the table's scroll and selection gestures alone.
+    for (UIButton *button in @[cell.mainView, cell.videoPlayButton]) {
+        [button addTarget:self action:@selector(press) forControlEvents:UIControlEventTouchDown | UIControlEventTouchDragEnter];
+        [button addTarget:self action:@selector(releasePress) forControlEvents:UIControlEventTouchUpInside |
+            UIControlEventTouchUpOutside | UIControlEventTouchCancel | UIControlEventTouchDragExit];
+    }
+}
+- (void)press {
+    DownloadedCell *cell = _download;
+    UITableView *table = cell.tableView;
+    if (!table || cell.editing) return;
+    // Starting playback reloads the table and can immediately reuse this
+    // cell elsewhere. Keep the fade at the tapped position in the list.
+    [_pressFeedback.layer removeAllAnimations];
+    _pressFeedback.frame = CGRectInset([cell convertRect:cell.bounds toView:table], -8, 4);
+    _pressFeedback.alpha = 1;
+    [table insertSubview:_pressFeedback atIndex:0];
+}
+- (void)releasePress {
+    UIView *feedback = _pressFeedback;
+    if (!feedback.alpha) return;
+    [UIView animateWithDuration:.2 animations:^{
+        feedback.alpha = 0;
+    } completion:^(BOOL finished) {
+        if (finished && !feedback.alpha) [feedback removeFromSuperview];
+    }];
 }
 - (void)layoutSubviews {
     [super layoutSubviews];
@@ -384,6 +422,11 @@ static NSString *UYDate(NSString *timestamp, NSString *fallback) {
 }
 
 %hook DownloadedCell
+- (void)prepareForReuse {
+    UYMediaSummary *summary = objc_getAssociatedObject(self, @selector(prepareForReuse));
+    [summary releasePress];
+    %orig;
+}
 - (void)updatePageStyles {
     %orig;
     [self setNeedsLayout];
@@ -392,6 +435,7 @@ static NSString *UYDate(NSString *timestamp, NSString *fallback) {
     %orig;
     if (!self.mainView || !self.optionsButton || !self.playButton || !self.videoPlayButton) return;
     UYMediaSummary *summary = UYSummary(self,self.mainView,@[self.optionsButton,self.playButton,self.videoPlayButton]);
+    [summary installPressFeedback:self];
     summary.frame = self.mainView.bounds;
     summary.title.text = self.name.text;
     summary.byline.text = self.channel.text;
