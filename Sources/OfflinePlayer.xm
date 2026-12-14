@@ -31,6 +31,12 @@
 @end
 
 %hook YTScrollableNavigationController
+// LNPopup normally fills the home-indicator area with another material.
+// Our bar floats above the pivot, so let the page show through underneath.
+- (BOOL)shouldExtendPopupBarUnderSafeArea {
+    if ([self.popupContentViewController isKindOfClass:%c(PlayerVC)]) return NO;
+    return %orig;
+}
 - (UIEdgeInsets)insetsForBottomDockingView {
     UIEdgeInsets insets = %orig;
     UIView *host = self.viewIfLoaded;
@@ -48,6 +54,7 @@
     if (container && [self.currentContentController isKindOfClass:%c(PlayerVC)]) {
         CGFloat edge = UYBottomEdge(container);
         frame.origin.y = MIN(frame.origin.y, edge - frame.size.height);
+        frame = CGRectInset(frame, MAX(10, (frame.size.width - 690)/2), 0);
     }
     return frame;
 }
@@ -74,7 +81,7 @@
         background.userInteractionEnabled = NO;
         background.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
         [self insertSubview:background atIndex:0];
-        UYRound(self, 15);
+        UYRound(self, 20);
         self.imageView.contentMode = UIViewContentModeScaleAspectFill;
         UYRound(self.imageView, 9);
     }
@@ -122,6 +129,10 @@
         label.textColor = UIColor.secondaryLabelColor;
     }
     p.totalTime.textAlignment = NSTextAlignmentRight;
+    UIImage *thumb = [UYIcon(@"circle.fill", 15) imageWithTintColor:UYAccent() renderingMode:UIImageRenderingModeAlwaysOriginal];
+    [p.slider setThumbImage:thumb forState:UIControlStateNormal];
+    [p.slider setThumbImage:[UYIcon(@"circle.fill", 21) imageWithTintColor:UYAccent()
+        renderingMode:UIImageRenderingModeAlwaysOriginal] forState:UIControlStateHighlighted];
     return self;
 }
 
@@ -129,6 +140,11 @@
 // the text, keeping the controls legible even with very bright album covers.
 - (void)updateCover:(UIImage *)image {
     if (_lastImage == image && _wash.colors) return;
+    if (_lastImage && image) {
+        UYFade(_cover);
+        UYFade(_title);
+        UYFade(_artist);
+    }
     _lastImage = _cover.image = image;
     unsigned char pixel[4] = {68, 80, 104, 255};
     if (image.CGImage) {
@@ -182,7 +198,16 @@
     [self updateCover:art.image];
     [CATransaction commit];
 
-    CGFloat controls = MIN(height, tight ? 221 : 290);
+    _title.text = p.songTitle.text;
+    _title.numberOfLines = tight ? 1 : (landscape ? 2 : 3);
+    _title.adjustsFontSizeToFitWidth = !tight;
+    _title.minimumScaleFactor = .85;
+    _title.font = [UIFont systemFontOfSize:tight ? 19 : 23 weight:UIFontWeightBold];
+    CGFloat titleH = ceil([_title sizeThatFits:CGSizeMake(panel-44, CGFLOAT_MAX)].height);
+    // Let long titles borrow space from the artwork, keeping the scrubber
+    // and transport controls fixed when advancing to the next track.
+    CGFloat extra = tight || landscape ? 0 : MAX(0, titleH-56);
+    CGFloat controls = MIN(height, tight ? 221 : 290 + extra);
     CGFloat detailsY = bottom - controls;
     CGFloat artW = landscape ? span - panel - margin : panel;
     CGFloat artH = landscape ? height - 12 : MAX(0, detailsY - top - 24);
@@ -197,22 +222,20 @@
     p.lyricsView.textColor = UIColor.labelColor;
     if (landscape) detailsY = top + (height-controls)/2;
 
-    _title.text = p.songTitle.text;
-    _title.numberOfLines = tight ? 1 : 2;
-    _title.font = [UIFont systemFontOfSize:tight ? 19 : 23 weight:UIFontWeightBold];
-    CGFloat titleH = MIN(tight ? 24 : 56, ceil([_title sizeThatFits:CGSizeMake(panel-44, CGFLOAT_MAX)].height));
     _title.frame = UYFrame(root, x, detailsY, panel-44, titleH);
     _artist.text = p.channel.text;
     _artist.frame = UYFrame(root, x, detailsY + titleH + 3, panel-44, 21);
     p.optionsButton.frame = UYFrame(root, x+panel-40, detailsY, 44, 44);
+    p.optionsButton.backgroundColor = UIColor.tertiarySystemFillColor;
+    p.optionsButton.layer.cornerRadius = 22;
+    UYInstallMenu(p.optionsButton, @selector(optionButton:));
     UYButton(p.optionsButton, @"ellipsis", 19, UIColor.labelColor, @"More");
 
     CGFloat bottomY = detailsY + controls;
-    CGFloat scrub = detailsY + (tight ? 63 : 99);
+    CGFloat scrub = detailsY + (tight ? 63 : 99 + extra);
     p.slider.frame = CGRectMake(x-2, scrub-16, panel+4, 32);
     p.slider.minimumTrackTintColor = UYAccent();
     p.slider.maximumTrackTintColor = UIColor.tertiaryLabelColor;
-    p.slider.thumbTintColor = UYAccent();
     p.currentTime.frame = CGRectMake(x, scrub+10, panel/2, 17);
     p.totalTime.frame = CGRectMake(mid, scrub+10, panel/2, 17);
 
@@ -225,6 +248,8 @@
     play.frame = CGRectMake(mid-diameter/2, playY-diameter/2, diameter, diameter);
     play.backgroundColor = UIColor.labelColor;
     play.layer.cornerRadius = diameter/2;
+    NSString *state = UYText(playing ? @"Pause" : @"Play");
+    if (![play.accessibilityLabel isEqual:state]) UYFade(play.imageView);
     UYButton(play, playing ? @"pause.fill" : @"play.fill", tight ? 22 : 27, UIColor.systemBackgroundColor,
              playing ? @"Pause" : @"Play");
     for (UIButton *button in @[p.previousPlayerButton,p.nextPlayerButton]) {
@@ -254,6 +279,7 @@ static void UYTransportItem(UIBarButtonItem *item, NSString *symbol, CGFloat poi
     item.image = UYIcon(symbol, points);
     item.tintColor = UIColor.labelColor;
     item.width = 37;
+    if (@available(iOS 26.0, *)) item.hidesSharedBackground = YES;
 }
 
 static void UYStyleTransport(PlayerVC *p) {

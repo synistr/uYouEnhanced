@@ -1,7 +1,7 @@
 #import "OfflineUI.h"
 
 @interface DownloadsPagerVC : UIViewController
-@property (nonatomic, readonly) UIView *defaultTabButtons, *headerView, *indicatorView;
+@property (nonatomic, readonly) UIView *defaultTabButtons, *editingTabButtons, *headerView, *indicatorView;
 @property (nonatomic, readonly) UIScrollView *tabContentView;
 @property (nonatomic, readonly) NSArray<UILabel *> *tabViews;
 @property (nonatomic, readonly) NSArray<NSString *> *tagTitles;
@@ -55,6 +55,18 @@ static void UYFilterLayout(DownloadsPagerVC *p) {
     CGFloat x = margin;
     BOOL rtl = tabs.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
     p.indicatorView.hidden = YES;
+    UIView *pill = objc_getAssociatedObject(p, @selector(indicatorView));
+    if (!pill) {
+        pill = [UIView new];
+        pill.backgroundColor = UIColor.labelColor;
+        pill.userInteractionEnabled = NO;
+        UYRound(pill, 11);
+        [tabs insertSubview:pill atIndex:0];
+        objc_setAssociatedObject(p, @selector(indicatorView), pill, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+    BOOL animate = pill.window && pill.tag && pill.tag != p.currentPageIndex + 1 &&
+                   !UIAccessibilityIsReduceMotionEnabled();
+    pill.tag = p.currentPageIndex + 1;
     for (NSUInteger i = 0; i < labels.count; ++i) {
         UILabel *label = labels[i];
         if (![label isKindOfClass:UILabel.class]) return;
@@ -66,9 +78,16 @@ static void UYFilterLayout(DownloadsPagerVC *p) {
         label.font = font;
         label.textAlignment = NSTextAlignmentCenter;
         label.textColor = active ? UIColor.systemBackgroundColor : UIColor.labelColor;
-        label.backgroundColor = active ? UIColor.labelColor : UIColor.tertiarySystemFillColor;
+        label.backgroundColor = active ? UIColor.clearColor : UIColor.tertiarySystemFillColor;
         label.frame = CGRectMake(rtl ? total-x-size : x, 5, size, 33);
-        UYRound(label, 10);
+        UYRound(label, 11);
+        if (active) {
+            if (animate) {
+                [UIView animateWithDuration:.31 delay:0 usingSpringWithDamping:.88 initialSpringVelocity:0
+                                    options:UIViewAnimationOptionBeginFromCurrentState | UIViewAnimationOptionAllowUserInteraction
+                                 animations:^{ pill.frame = label.frame; } completion:nil];
+            } else if (!CGRectEqualToRect(pill.frame, label.frame)) pill.frame = label.frame;
+        }
         label.accessibilityTraits = UIAccessibilityTraitButton | (active ? UIAccessibilityTraitSelected : 0);
         x += size + gap;
     }
@@ -77,7 +96,7 @@ static void UYFilterLayout(DownloadsPagerVC *p) {
     if (!tabs.tracking && !tabs.decelerating && p.currentPageIndex < labels.count) {
         CGRect active = labels[p.currentPageIndex].frame;
         CGFloat offset = MIN(total-width, MAX(0, CGRectGetMidX(active)-width/2));
-        if (fabs(tabs.contentOffset.x-offset) > .5) tabs.contentOffset = CGPointMake(offset, 0);
+        if (fabs(tabs.contentOffset.x-offset) > .5) [tabs setContentOffset:CGPointMake(offset,0) animated:animate];
     }
 }
 
@@ -99,7 +118,8 @@ static UIAction *UYHeaderAction(UIButton *button, NSString *name, NSString *icon
 }
 
 @interface UYHeader : NSObject
-@property (nonatomic) UILabel *title, *count;
+@property (nonatomic) UILabel *title, *count, *editingTitle;
+@property (nonatomic) UIButton *cancel, *selection;
 @property (nonatomic) NSArray<UIButton *> *buttons;
 @end
 
@@ -116,8 +136,40 @@ static UIAction *UYHeaderAction(UIButton *button, NSString *name, NSString *icon
     UYManualLayout(bar, @[sort,search,settings,share,support]);
     // Keep donation and sharing available in the overflow menu.
     UIButton *more = [UIButton buttonWithType:UIButtonTypeSystem];
-    more.menu = [UIMenu menuWithChildren:@[UYHeaderAction(share, @"Share uYou", @"square.and.arrow.up"),
-                                         UYHeaderAction(support, @"Support uYou", @"heart")]];
+    _cancel = UYHeaderButton(p.editingTabButtons, @"cancelEditingVC");
+    _selection = UYHeaderButton(p.editingTabButtons, @"selectedCellsOptions");
+    NSMutableArray *actions = [NSMutableArray array];
+    if (_cancel && _selection) {
+        UYManualLayout(p.editingTabButtons, @[_cancel,_selection]);
+        _editingTitle = UYLabel(17, UIFontWeightSemibold, UIColor.labelColor);
+        _editingTitle.textAlignment = NSTextAlignmentCenter;
+        _editingTitle.text = UYText(@"Select downloads");
+        [p.editingTabButtons addSubview:_editingTitle];
+        UYButton(_cancel, @"xmark", 16, UIColor.labelColor, @"Close");
+        UYButton(_selection, @"ellipsis", 18, UIColor.labelColor, @"More");
+        UYInstallMenu(_selection, @selector(selectedCellsOptions));
+        __weak DownloadsPagerVC *weakPager = p;
+        [actions addObject:[UIDeferredMenuElement elementWithUncachedProvider:^(void (^finish)(NSArray<UIMenuElement *> *)) {
+            DownloadsPagerVC *pager = weakPager;
+            UIViewController *page = pager.currentPageIndex < pager.viewControllers.count ?
+                pager.viewControllers[pager.currentPageIndex] : nil;
+            if (![page isKindOfClass:NSClassFromString(@"DownloadedVC")] || ![(DownloadedVC *)page allDownloaded].count) {
+                finish(@[]);
+                return;
+            }
+            finish(@[[UIAction actionWithTitle:UYText(@"Select downloads") image:UYIcon(@"checkmark.circle",17)
+                identifier:nil handler:^(UIAction *action) {
+                    [[(DownloadedVC *)page tableView] setEditing:YES animated:!UIAccessibilityIsReduceMotionEnabled()];
+                    [UIView animateWithDuration:UIAccessibilityIsReduceMotionEnabled() ? 0 : .2 animations:^{
+                        pager.defaultTabButtons.alpha = 0;
+                        pager.editingTabButtons.alpha = 1;
+                    }];
+                }]]);
+        }]];
+    }
+    [actions addObject:UYHeaderAction(share, @"Share uYou", @"square.and.arrow.up")];
+    [actions addObject:UYHeaderAction(support, @"Support uYou", @"heart")];
+    more.menu = [UIMenu menuWithChildren:actions];
     more.showsMenuAsPrimaryAction = YES;
     [bar addSubview:more];
     share.hidden = support.hidden = YES;
@@ -135,6 +187,7 @@ static UIAction *UYHeaderAction(UIButton *button, NSString *name, NSString *icon
     UYRound(_count, 11);
     [bar addSubview:_count];
     _buttons = @[sort,search,settings,more];
+    UYInstallMenu(sort, @selector(sorting:));
     UYButton(sort, @"arrow.up.arrow.down", 17, UIColor.labelColor, @"Sort");
     UYButton(search, @"magnifyingglass", 19, UIColor.labelColor, @"Search");
     UYButton(settings, @"gearshape", 19, UIColor.labelColor, @"Settings");
@@ -155,7 +208,12 @@ static UIAction *UYHeaderAction(UIButton *button, NSString *name, NSString *icon
             for (NSInteger i = 0; i < table.numberOfSections; ++i) count += [table numberOfRowsInSection:i];
         }
     }
+    if (![_count.text isEqual:@(count).stringValue]) UYFade(_count);
     _count.text = @(count).stringValue;
+    UIView *editing = pager.editingTabButtons;
+    _editingTitle.frame = CGRectInset(editing.bounds, inset+50, 0);
+    _cancel.frame = UYFrame(editing, inset+6, (h-44)/2, 44, 44);
+    _selection.frame = UYFrame(editing, w-inset-50, (h-44)/2, 44, 44);
     CGFloat start = inset+24+ceil(_title.intrinsicContentSize.width);
     CGFloat length = MAX(23,ceil(_count.intrinsicContentSize.width)+12);
     _count.hidden = !count || start+length > x;
@@ -305,7 +363,6 @@ static NSString *UYDate(NSString *timestamp, NSString *fallback) {
     if (![quality isKindOfClass:NSString.class] || !quality.length || self.videoPlayButton.hidden) quality = self.type.text;
     summary.detail.text = parts.count > 1 ? [NSString stringWithFormat:@"%@ · %@",quality,parts.lastObject] : quality;
     summary.date.text = UYDate(self.metadata[@"timestamp"], self.date.text);
-    summary.play.hidden = self.videoPlayButton.hidden;
     [summary setNeedsLayout];
     [summary layoutIfNeeded];
     self.mainView.accessibilityLabel = [NSString stringWithFormat:@"%@, %@, %@, %@, %@",self.name.text,self.channel.text,
@@ -313,11 +370,31 @@ static NSString *UYDate(NSString *timestamp, NSString *fallback) {
     CGFloat w = summary.bounds.size.width;
     self.optionsButton.frame = UYFrame(summary,w-39,0,44,44);
     UYButton(self.optionsButton, @"ellipsis", 17, UIColor.secondaryLabelColor, @"More");
+    UYInstallMenu(self.optionsButton, @selector(cellOptionsButton:));
+    // A tap still plays the item. Hold for the same menu as the ellipsis.
+    // Keep uYou’s multi-select gesture on two fingers and in the header.
+    if (self.optionsButton.menu) {
+        UIMenu *menu = self.editing ? nil : self.optionsButton.menu;
+        if (self.mainView.menu != menu) self.mainView.menu = menu;
+        if (@available(iOS 16.0, *)) self.mainView.preferredMenuElementOrder = UIContextMenuConfigurationElementOrderFixed;
+        for (UIGestureRecognizer *gesture in self.gestureRecognizers)
+            if ([gesture isMemberOfClass:UILongPressGestureRecognizer.class] &&
+                ((UILongPressGestureRecognizer *)gesture).numberOfTouchesRequired == 1)
+                ((UILongPressGestureRecognizer *)gesture).numberOfTouchesRequired = 2;
+    }
     self.playButton.frame = UYFrame(summary,w-41,57,44,44);
     PlayerManager *manager = [%c(PlayerManager) sharedInstance];
     NSString *path = self.metadata[@"path"];
     BOOL active = manager.isPlaying && [path isKindOfClass:NSString.class] &&
                   [path.lastPathComponent isEqualToString:manager.currentPlayingPath.lastPathComponent];
+    // A compact now-playing indicator keeps long titles readable in both themes.
+    UIImage *status = UYIcon(active ? @"waveform" : @"play.fill", active ? 16 : 13);
+    if (![summary.play.image isEqual:status]) {
+        UYFade(summary.play);
+        summary.play.image = status;
+    }
+    summary.play.backgroundColor = active ? UYAccent() : [UIColor colorWithWhite:0 alpha:.58];
+    summary.play.hidden = !active && self.videoPlayButton.hidden;
     UYButton(self.playButton,active ? @"pause.fill" : (!self.videoPlayButton.hidden ? @"headphones" : @"play.fill"),18,
              active ? UYAccent() : UIColor.labelColor, active ? @"Pause" : @"Play audio");
     self.videoPlayButton.frame = summary.art.frame;
@@ -370,7 +447,9 @@ static NSString *UYDate(NSString *timestamp, NSString *fallback) {
     NSString *status = button.statusLabel.text ?: @"";
     NSString *bytes = [button.sizeLabel.text stringByReplacingOccurrencesOfString:@" | " withString:@" / "];
     _size.text = bytes;
-    _progress.progress = progress;
+    BOOL animate = progress > _progress.progress && progress - _progress.progress < .1 &&
+                   self.window && !UIAccessibilityIsReduceMotionEnabled();
+    [_progress setProgress:progress animated:animate];
     UIImage *icon = button.downloadIcon.image;
     if (icon && ![_action.image isEqual:icon]) _action.image = [icon imageWithRenderingMode:UIImageRenderingModeAlwaysTemplate];
     NSString *speed = [[button.speedAndProgressLabel.text componentsSeparatedByString:@" | "] firstObject];
@@ -416,6 +495,7 @@ static void UYStyleTransfer(DownloadingInfoButton *button, BOOL audio) {
     [summary setNeedsLayout];
     self.optionsButton.frame = UYFrame(summary,w-39,0,44,44);
     UYButton(self.optionsButton, @"ellipsis", 17, UIColor.secondaryLabelColor, @"More");
+    UYInstallMenu(self.optionsButton, @selector(cellOptionsButton));
     self.infoButton.frame = CGRectMake(0,92,w,50);
     self.secondaryInfoButton.frame = CGRectMake(0,143,w,50);
     self.conversionInfo.frame = CGRectMake(0,94,w,45);
@@ -495,6 +575,12 @@ static void UYLibraryPage(UITableView *table, BOOL downloading) {
 }
 
 %hook DownloadedVC
+%new
+- (UIContextMenuConfiguration *)tableView:(UITableView *)table contextMenuConfigurationForRowAtIndexPath:(NSIndexPath *)path point:(CGPoint)point {
+    DownloadedCell *cell = (DownloadedCell *)[table cellForRowAtIndexPath:path];
+    if (table.editing || ![cell isKindOfClass:%c(DownloadedCell)]) return nil;
+    return UYRowMenu(cell.optionsButton);
+}
 - (void)viewDidLayoutSubviews {
     %orig;
     UYLibraryPage(self.tableView, NO);
@@ -523,6 +609,12 @@ static void UYLibraryPage(UITableView *table, BOOL downloading) {
 %end
 
 %hook DownloadingVC
+%new
+- (UIContextMenuConfiguration *)tableView:(UITableView *)table contextMenuConfigurationForRowAtIndexPath:(NSIndexPath *)path point:(CGPoint)point {
+    DownloadingCell *cell = (DownloadingCell *)[table cellForRowAtIndexPath:path];
+    if (table.editing || ![cell isKindOfClass:%c(DownloadingCell)]) return nil;
+    return UYRowMenu(cell.optionsButton);
+}
 - (void)viewDidLayoutSubviews {
     %orig;
     UYLibraryPage(self.tableView, YES);

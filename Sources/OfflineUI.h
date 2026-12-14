@@ -75,3 +75,15 @@ static inline CGFloat UYBottomEdge(UIView *container) {
     }
     return bottom;
 }
+
+// Resolve the original menu lazily so reused cells always target the current item.
+void UYInstallMenu(UIButton *button, SEL selector);
+UIContextMenuConfiguration *UYRowMenu(UIButton *button);
+
+static inline void UYFade(UIView *view) {
+    if (!view.window || UIAccessibilityIsReduceMotionEnabled()) return;
+    CATransition *fade = [CATransition animation];
+    fade.type = kCATransitionFade;
+    fade.duration = .22;
+    [view.layer addAnimation:fade forKey:@"uy.content"];
+}
