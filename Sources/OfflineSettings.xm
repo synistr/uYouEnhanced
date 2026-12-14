@@ -222,6 +222,12 @@ static FRPSection *UYCredits(FRPSection *original) {
     search.obscuresBackgroundDuringPresentation = NO;
     search.searchResultsUpdater = self;
     search.searchBar.placeholder = UYText(@"Search settings");
+    // Keep the field under the sheet title when the window changes size.
+    // A floating toolbar can otherwise cover the settings rows on the Duo.
+    if (@available(iOS 16.0, *))
+        self.navigationItem.preferredSearchBarPlacement = UINavigationItemSearchBarPlacementStacked;
+    if (@available(iOS 26.0, *))
+        self.navigationItem.searchBarPlacementAllowsToolbarIntegration = NO;
     self.navigationItem.searchController = search;
     self.navigationItem.hidesSearchBarWhenScrolling = NO;
     self.definesPresentationContext = YES;

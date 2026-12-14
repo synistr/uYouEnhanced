@@ -85,12 +85,25 @@ static inline UIEdgeInsets UYOfflineInsets(UIView *container) {
     return insets;
 }
 
+// On the open Duo in landscape, the status area moves to one side.
+// The opposite corner is rounded even when UIKit reports zero insets.
+static inline UIEdgeInsets UYLibraryInsets(UIView *host) {
+    UIEdgeInsets insets = UYOfflineInsets(host);
+    CGSize size = host.bounds.size;
+    if (size.width > size.height && MIN(insets.left, insets.right) < 16) {
+        insets.top = MAX(insets.top, 16);
+        insets.left = MAX(insets.left, 16);
+        insets.right = MAX(insets.right, 16);
+    }
+    return insets;
+}
+
 // Full-width pages move during a swipe. Use their resting margins rather
 // than the transient offset. A narrower child may already exclude the bar.
 static inline UIEdgeInsets UYPageInsets(UIView *view, UIView *host) {
     UIEdgeInsets insets = view.safeAreaInsets;
     if (!host) return insets;
-    UIEdgeInsets dock = UYOfflineInsets(host);
+    UIEdgeInsets dock = UYLibraryInsets(host);
     insets.bottom = dock.bottom;
     if (fabs(host.bounds.size.width - view.bounds.size.width) < 1) {
         insets.left = MAX(insets.left, dock.left);

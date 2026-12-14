@@ -202,9 +202,18 @@ static UIAction *UYHeaderAction(UIButton *button, NSString *name, NSString *icon
     return self;
 }
 - (void)layoutInPager:(DownloadsPagerVC *)pager {
+    // Let uYou move the header, filters and page together. Measure against
+    // the parent so repeated layouts never add the padding a second time.
+    UIView *host = pager.navigationController.viewIfLoaded;
+    UIEdgeInsets extra = pager.additionalSafeAreaInsets;
+    CGFloat top = MAX(0, UYLibraryInsets(host).top - host.safeAreaInsets.top);
+    if (extra.top != top) {
+        extra.top = top;
+        pager.additionalSafeAreaInsets = extra;
+    }
     UIView *bar = pager.defaultTabButtons;
     CGFloat w = bar.bounds.size.width, h = bar.bounds.size.height;
-    UIEdgeInsets safe = UYPageInsets(bar, pager.navigationController.viewIfLoaded);
+    UIEdgeInsets safe = UYPageInsets(bar, host);
     BOOL rtl = bar.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
     CGFloat leading = rtl ? safe.right : safe.left, trailing = rtl ? safe.left : safe.right;
     CGFloat x = w-trailing-6-4*44;
@@ -235,15 +244,16 @@ static UIAction *UYHeaderAction(UIButton *button, NSString *name, NSString *icon
 }
 @end
 
-// uYou presents search over the entire window. Add just the part of the
-// side menu that isn't already reserved by the window's safe area.
+// uYou presents search over the entire window. Only add the clearance
+// that isn't already reserved by the window's safe area.
 static void UYLayoutSearch(DownloadsPagerVC *pager) {
     UISearchController *search = (UISearchController *)pager.presentedViewController;
     UIView *host = pager.navigationController.viewIfLoaded;
     if (![search isKindOfClass:UISearchController.class] || search.searchResultsUpdater != (id)pager || !host.window) return;
-    UIEdgeInsets safe = UYOfflineInsets(host);
+    UIEdgeInsets safe = UYLibraryInsets(host);
     UIEdgeInsets window = host.window.safeAreaInsets;
     UIEdgeInsets extra = search.additionalSafeAreaInsets;
+    extra.top = MAX(0, safe.top - window.top);
     extra.left = MAX(0, safe.left - window.left);
     extra.right = MAX(0, safe.right - window.right);
     if (!UIEdgeInsetsEqualToEdgeInsets(extra, search.additionalSafeAreaInsets))
