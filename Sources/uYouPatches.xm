@@ -106,12 +106,7 @@ BOOL uYouIsSideStore() {
 - (id)imageView {
     UIImageView *imageView = %orig;
     imageView.contentMode = UIViewContentModeScaleAspectFit;
-    // Make artwork a bit bigger
-    UIView *artworkImageView = imageView.superview;
-    if (artworkImageView != nil && !artworkImageView.translatesAutoresizingMaskIntoConstraints) {
-        [artworkImageView.leftAnchor constraintEqualToAnchor:artworkImageView.superview.leftAnchor constant:16].active = YES;
-        [artworkImageView.rightAnchor constraintEqualToAnchor:artworkImageView.superview.rightAnchor constant:-16].active = YES;
-    }
+    // OfflinePlayer sizes the artwork once per layout, including on rotation.
     return imageView;
 }
 %end
