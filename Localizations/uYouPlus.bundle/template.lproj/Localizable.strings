@@ -62,6 +62,13 @@ https://github.com/PoomSmart/Return-YouTube-Dislikes/tree/main/layout/Library/Ap
 "FORCE_ORIGINAL_AUDIO_TRACK" = "Use original audio";
 "FORCE_ORIGINAL_AUDIO_TRACK_DESC" = "Prefer the original track when a dub is available.";
 
+"PODCAST_MODE" = "Podcast mode";
+"PODCAST_MODE_DESC" = "Calms boomy, vibrating voices. Starts with the next video and leaves music alone.";
+"PODCAST_MODE_OFF" = "Off";
+"PODCAST_MODE_LIGHT" = "Light";
+"PODCAST_MODE_MEDIUM" = "Medium";
+"PODCAST_MODE_STRONG" = "Strong";
+
 "PINCH_TO_ZOOM" = "Disable pinch to zoom";
 "PINCH_TO_ZOOM_DESC" = "";
 

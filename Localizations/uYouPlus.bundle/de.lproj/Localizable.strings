@@ -290,6 +290,13 @@
 "FLOATY_PIVOT_BAR_DESC" = "";
 "FORCE_ORIGINAL_AUDIO_TRACK" = "Originalton bevorzugen";
 "FORCE_ORIGINAL_AUDIO_TRACK_DESC" = "Bei synchronisierten Videos den Originalton verwenden.";
+
+"PODCAST_MODE" = "Podcast-Modus";
+"PODCAST_MODE_DESC" = "Beruhigt dröhnende, vibrierende Stimmen. Gilt ab dem nächsten Video, Musik bleibt unverändert.";
+"PODCAST_MODE_OFF" = "Aus";
+"PODCAST_MODE_LIGHT" = "Leicht";
+"PODCAST_MODE_MEDIUM" = "Mittel";
+"PODCAST_MODE_STRONG" = "Stark";
 "HIDE_WATCH_MORE_SHORTS" = "Weitere Shorts ausblenden";
 "HIDE_WATCH_MORE_SHORTS_DESC" = "";
 "HIDE_UPCOMING_STREAMS" = "Geplante Livestreams ausblenden";

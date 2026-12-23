@@ -90,6 +90,7 @@ static NSString *const kYTTapToSeek = @"YTTapToSeek_enabled";
 static NSString *const kDoubleTapToSeek = @"doubleTapToSeek_enabled";
 static NSString *const kSnapToChapter = @"snapToChapter_enabled";
 static NSString *const kForceOriginalAudioTrack = @"forceOriginalAudioTrack_enabled";
+static NSString *const kPodcastMode = @"podcastMode"; // 0 off, 1 light, 2 medium, 3 strong
 static NSString *const kPinchToZoom = @"pinchToZoom_enabled";
 static NSString *const kYTMiniPlayer = @"ytMiniPlayer_enabled";
 static NSString *const kStockVolumeHUD = @"stockVolumeHUD_enabled";

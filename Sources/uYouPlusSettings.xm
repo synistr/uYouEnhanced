@@ -79,6 +79,10 @@ static int contrastMode() {
 static int appVersionSpoofer() {
     return [[NSUserDefaults standardUserDefaults] integerForKey:@"versionSpoofer"];
 }
+static NSInteger getPodcastMode() {
+    NSInteger level = [[NSUserDefaults standardUserDefaults] integerForKey:kPodcastMode];
+    return level < 0 || level > 3 ? 0 : level;
+}
 static int getNotificationIconStyle() {
     return [[NSUserDefaults standardUserDefaults] integerForKey:@"notificationIconStyle"];
 }
@@ -883,6 +887,29 @@ static void UYELayoutSearch(YTSearchableSettingsViewController *search, UIView *
         }
     ];
 
+    NSArray <NSString *> *podcastLevels = @[LOC(@"PODCAST_MODE_OFF"), LOC(@"PODCAST_MODE_LIGHT"), LOC(@"PODCAST_MODE_MEDIUM"), LOC(@"PODCAST_MODE_STRONG")];
+    YTSettingsSectionItem *podcastMode = [%c(YTSettingsSectionItem)
+        itemWithTitle:LOC(@"PODCAST_MODE")
+        titleDescription:LOC(@"PODCAST_MODE_DESC")
+        accessibilityIdentifier:nil
+        detailTextBlock:^NSString *() {
+            return podcastLevels[getPodcastMode()];
+        }
+        selectBlock:^BOOL (YTSettingsCell *cell, NSUInteger arg1) {
+            NSMutableArray <YTSettingsSectionItem *> *rows = [NSMutableArray array];
+            for (NSUInteger level = 0; level < podcastLevels.count; level++) {
+                [rows addObject:[YTSettingsSectionItemClass checkmarkItemWithTitle:podcastLevels[level] titleDescription:nil selectBlock:^BOOL (YTSettingsCell *cell, NSUInteger arg1) {
+                    [[NSUserDefaults standardUserDefaults] setInteger:level forKey:kPodcastMode];
+                    [UYESettingsPage reloadSettings:settingsViewController];
+                    return YES;
+                }]];
+            }
+            YTSettingsPickerViewController *picker = [[%c(YTSettingsPickerViewController) alloc] initWithNavTitle:LOC(@"PODCAST_MODE") pickerSectionTitle:nil rows:rows selectedItemIndex:getPodcastMode() parentResponder:[self parentResponder]];
+            [settingsViewController pushViewController:picker];
+            return YES;
+        }
+    ];
+
     #pragma mark - Categories
 
     NSMutableArray *pages = [NSMutableArray array];
@@ -893,6 +920,7 @@ static void UYELayoutSearch(YTSearchableSettingsViewController *search, UIView *
     [pages addObject:page];
 
     group = [page addGroup:LOC(@"SETTINGS_AUDIO_TIME")];
+    [group addItem:podcastMode];
     SWITCH(LOC(@"FORCE_ORIGINAL_AUDIO_TRACK"), LOC(@"FORCE_ORIGINAL_AUDIO_TRACK_DESC"), kForceOriginalAudioTrack);
     SWITCH2(LOC(@"STOCK_VOLUME_HUD"), LOC(@"STOCK_VOLUME_HUD_DESC"), kStockVolumeHUD);
     SWITCH(LOC(@"ALWAYS_USE_REMAINING_TIME"), LOC(@"ALWAYS_USE_REMAINING_TIME_DESC"), kAlwaysShowRemainingTime);

@@ -290,6 +290,13 @@
 "FLOATY_PIVOT_BAR_DESC" = "Enables YouTube's new floating Pivot Bar design for users stuck on the old Pivot Bar. App restart is required.";
 "FORCE_ORIGINAL_AUDIO_TRACK" = "Force original audio track";
 "FORCE_ORIGINAL_AUDIO_TRACK_DESC" = "Use the original audio track when a video offers multiple audio tracks.";
+
+"PODCAST_MODE" = "Podcast mód";
+"PODCAST_MODE_DESC" = "Csillapítja a dübörgő, vibráló hangokat. A következő videótól érvényes, a zenét nem módosítja.";
+"PODCAST_MODE_OFF" = "Ki";
+"PODCAST_MODE_LIGHT" = "Enyhe";
+"PODCAST_MODE_MEDIUM" = "Közepes";
+"PODCAST_MODE_STRONG" = "Erős";
 "HIDE_WATCH_MORE_SHORTS" = "Hide Watch More Shorts";
 "HIDE_WATCH_MORE_SHORTS_DESC" = "Hides the \"Watch more Shorts\" shelf in feeds. App restart is required.";
 "HIDE_UPCOMING_STREAMS" = "Hide Upcoming Streams";
